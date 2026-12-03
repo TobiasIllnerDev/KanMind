@@ -1,4 +1,4 @@
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from rest_framework import serializers
 
 
@@ -26,3 +26,19 @@ class RegistrationSerializer(serializers.ModelSerializer):
         """Create a user from validated registration data."""
         validated_data.pop("repeated_password")
         return User.objects.create_user(**validated_data)
+
+
+class LoginSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        """Validate the user's login credentials."""
+        user = authenticate(
+            email=attrs["email"],
+            password=attrs["password"],
+        )
+        if user is None:
+            raise serializers.ValidationError("Invalid email or password.")
+        attrs["user"] = user
+        return attrs
