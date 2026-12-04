@@ -6,6 +6,72 @@ from kanban_app.models import Board
 from .models import Task
 
 
+class AssignedTaskListTests(APITestCase):
+    """Verify personal task filtering and the documented response."""
+
+    def setUp(self):
+        """Prepare authenticated users and a board."""
+        users = get_user_model().objects
+        self.user = users.create_user(email="assigned@example.com")
+        self.other = users.create_user(email="reviewer@example.com")
+        self.board = Board.objects.create(title="Board", owner=self.user)
+        self.board.members.add(self.user, self.other)
+        token = Token.objects.create(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.url = "/api/tasks/assigned-to-me/"
+
+    def task(self, **changes):
+        """Create a task with explicit test assignments."""
+        data = dict(board=self.board, title="Assigned task", description="Work",
+                    status="to-do", priority="high", due_date="2026-12-20")
+        return Task.objects.create(**(data | changes))
+
+    def test_only_assigned_tasks_are_returned(self):
+        """Exclude reviewer-only, other-assignee and unassigned tasks."""
+        assigned = self.task(assignee=self.user, reviewer=self.other)
+        self.task(assignee=self.other, reviewer=self.user)
+        self.task(reviewer=self.user)
+        self.task()
+        response = self.client.get(self.url, {"assignee_id": self.other.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([task["id"] for task in response.data], [assigned.pk])
+
+    def test_response_fields(self):
+        """Return expanded assignments and all documented task fields."""
+        task = self.task(assignee=self.user, reviewer=self.other)
+        data = self.client.get(self.url).data[0]
+        self.assertEqual(set(data), {"id", "board", "title", "description",
+                         "status", "priority", "assignee", "reviewer",
+                         "due_date", "comments_count"})
+        self.assertEqual(data["board"], task.board_id)
+        self.assertEqual(data["assignee"]["email"], self.user.email)
+        self.assertEqual(set(data["reviewer"]), {"id", "email", "fullname"})
+        self.assertEqual(data["reviewer"]["id"], self.other.pk)
+        self.assertEqual(data["due_date"], "2026-12-20")
+        self.assertEqual(data["comments_count"], 0)
+
+    def test_null_reviewer(self):
+        """Keep an optional reviewer empty in the response."""
+        self.task(assignee=self.user)
+        self.assertIsNone(self.client.get(self.url).data[0]["reviewer"])
+
+    def test_empty_list(self):
+        """Return an empty array when no tasks are assigned."""
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
+    def test_authentication(self):
+        """Reject absent and invalid tokens."""
+        for header in ("", "Token invalid"):
+            self.client.credentials(HTTP_AUTHORIZATION=header)
+            self.assertEqual(self.client.get(self.url).status_code, 401)
+
+    def test_post_not_allowed(self):
+        """Keep the personal list read-only."""
+        self.assertEqual(self.client.post(self.url, {}).status_code, 405)
+
+
 class TaskCreateTests(APITestCase):
     """Verify creation, assignments, validation and access control."""
 
