@@ -1752,7 +1752,597 @@
       "response": []
     },
     {
-      "name": "Email check – success",
+      "name": "Task create – success",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Task creation returns 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test(\"Task contains the expected data\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data.id).to.be.a(\"number\").above(0);",
+              "    pm.expect(data.board).to.equal(2);",
+              "    pm.expect(data.title).to.equal(\"Postman Task\");",
+              "    pm.expect(data.status).to.equal(\"review\");",
+              "    pm.expect(data.priority).to.equal(\"medium\");",
+              "    pm.expect(data.assignee.id).to.equal(2);",
+              "    pm.expect(data.reviewer.id).to.equal(2);",
+              "    pm.expect(data.due_date).to.equal(\"2026-12-20\");",
+              "    pm.expect(data.comments_count).to.equal(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"board\": 2,\r\n  \"title\": \"Postman Task\",\r\n  \"description\": \"Task-Erstellung testen\",\r\n  \"status\": \"review\",\r\n  \"priority\": \"medium\",\r\n  \"assignee_id\": 2,\r\n  \"reviewer_id\": 2,\r\n  \"due_date\": \"2026-12-20\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task create – invalid status",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Invalid status returns 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "pm.test(\"Response contains a status error\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data.status).to.be.an(\"array\").that.is.not.empty;",
+              "    pm.expect(data).not.to.have.property(\"id\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"board\": 2,\r\n  \"title\": \"Task ohne Zuweisung\",\r\n  \"description\": \"Optionale Zuweisungen testen\",\r\n  \"status\": \"invalid\",\r\n  \"priority\": \"low\",\r\n  \"due_date\": \"2026-12-20\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task create – board not found",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Unknown board returns 404\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "",
+              "pm.test(\"Response contains a detail error\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data).to.have.property(\"detail\");",
+              "    pm.expect(data).not.to.have.property(\"id\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"board\": 999999,\r\n  \"title\": \"Test Task\",\r\n  \"description\": \"Unbekanntes Board testen\",\r\n  \"status\": \"to-do\",\r\n  \"priority\": \"low\",\r\n  \"due_date\": \"2026-12-20\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task create – forbidden",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Nonmember cannot create a task\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});",
+              "",
+              "pm.test(\"Response contains a permission error\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data).to.have.property(\"detail\");",
+              "    pm.expect(data).not.to.have.property(\"id\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"board\": 3,\r\n  \"title\": \"Test Task\",\r\n  \"description\": \"Unbekanntes Board testen\",\r\n  \"status\": \"to-do\",\r\n  \"priority\": \"low\",\r\n  \"due_date\": \"2026-12-20\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task create – unauthorized",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Task creation without token returns 401\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "",
+              "pm.test(\"Response contains an authentication error\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data).to.have.property(\"detail\");",
+              "    pm.expect(data).not.to.have.property(\"id\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a",
+            "disabled": true
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"board\": 2,\r\n  \"title\": \"Test Task\",\r\n  \"description\": \"Unbekanntes Board testen\",\r\n  \"status\": \"to-do\",\r\n  \"priority\": \"low\",\r\n  \"due_date\": \"2026-12-20\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task create – assignee not member",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Nonmember assignee returns 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "pm.test(\"Response contains an assignee error\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data.assignee_id).to.be.an(\"array\").that.is.not.empty;",
+              "    pm.expect(data).not.to.have.property(\"id\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"board\": 2,\r\n  \"title\": \"Ungültige Zuweisung\",\r\n  \"description\": \"Assignee muss Board-Mitglied sein\",\r\n  \"status\": \"to-do\",\r\n  \"priority\": \"low\",\r\n  \"assignee_id\": 1,\r\n  \"due_date\": \"2026-12-20\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task create – reviewer not member",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Nonmember reviewer returns 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "pm.test(\"Response contains a reviewer error\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data.reviewer_id).to.be.an(\"array\").that.is.not.empty;",
+              "    pm.expect(data).not.to.have.property(\"id\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"board\": 2,\r\n  \"title\": \"Ungültige Zuweisung\",\r\n  \"description\": \"Assignee muss Board-Mitglied sein\",\r\n  \"status\": \"to-do\",\r\n  \"priority\": \"low\",\r\n  \"reviewer_id\": 1,\r\n  \"due_date\": \"2026-12-20\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task create – missing fields",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Missing fields returns 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "pm.test(\"Required fields have errors\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    [\"board\", \"title\", \"description\", \"status\", \"priority\", \"due_date\"]",
+              "        .forEach(function (field) {",
+              "            pm.expect(data[field]).to.be.an(\"array\").that.is.not.empty;",
+              "        });",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task create – invalid priority",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Invalid priority returns 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "pm.test(\"Response contains a priority error\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data.priority).to.be.an(\"array\").that.is.not.empty;",
+              "    pm.expect(data).not.to.have.property(\"id\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"board\": 2,\r\n  \"title\": \"Task ohne Zuweisung\",\r\n  \"description\": \"Optionale Zuweisungen testen\",\r\n  \"status\": \"to-do\",\r\n  \"priority\": \"urgent\",    \r\n  \"due_date\": \"2026-12-20\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task create – without assignments",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Task creation returns 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test(\"Assignments are empty\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data.assignee).to.equal(null);",
+              "    pm.expect(data.reviewer).to.equal(null);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"board\": 2,\r\n  \"title\": \"Task ohne Zuweisung\",\r\n  \"description\": \"Optionale Zuweisungen testen\",\r\n  \"status\": \"to-do\",\r\n  \"priority\": \"low\",\r\n  \"due_date\": \"2026-12-20\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Email check – success Copy",
       "event": [
         {
           "listen": "test",
