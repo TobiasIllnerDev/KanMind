@@ -99,7 +99,7 @@
         "header": [],
         "body": {
           "mode": "raw",
-          "raw": "{\r\n  \"email\": \"postman@example.com\",\r\n  \"password\": \"ExamplePass123!\"\r\n}",
+          "raw": "{\r\n    \"email\": \"postman@example.com\",\r\n    \"password\": \"ExamplePass123!\"\r\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -1752,6 +1752,200 @@
       "response": []
     },
     {
+      "name": "Assigned tasks – success",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Assigned tasks returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Only my assigned tasks are returned\", function () {",
+              "    const tasks = pm.response.json();",
+              "",
+              "    pm.expect(tasks).to.be.an(\"array\").that.is.not.empty;",
+              "    tasks.forEach(function (task) {",
+              "        pm.expect(task.assignee.id).to.equal(2);",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/assigned-to-me/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            "assigned-to-me",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Assigned tasks – empty",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"No assigned tasks returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response is an empty list\", function () {",
+              "    pm.expect(pm.response.json()).to.be.an(\"array\").that.is.empty;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token 7e0e380cd8b84bc7dff554a8963c645eea0d5fd9"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/assigned-to-me/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            "assigned-to-me",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Assigned tasks – unauthorized",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Without token returns 401\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "",
+              "pm.test(\"Response contains an authentication error\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a",
+            "disabled": true
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/assigned-to-me/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            "assigned-to-me",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Assigned tasks – invalid token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Invalid token returns 401\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "",
+              "pm.test(\"Response reports an invalid token\", function () {",
+              "    pm.expect(pm.response.json().detail).to.equal(\"Invalid token.\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/assigned-to-me/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            "assigned-to-me",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
       "name": "Task create – success",
       "event": [
         {
@@ -2342,7 +2536,7 @@
       "response": []
     },
     {
-      "name": "Email check – success Copy",
+      "name": "Email check – success",
       "event": [
         {
           "listen": "test",
