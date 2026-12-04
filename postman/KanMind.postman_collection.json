@@ -721,6 +721,266 @@
       "response": []
     },
     {
+      "name": "Board detail – owner",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Board detail returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response contains the expected board\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data).to.have.all.keys(",
+              "        \"id\", \"title\", \"owner_id\", \"members\", \"tasks\"",
+              "    );",
+              "    pm.expect(data.id).to.equal(1);",
+              "    pm.expect(data.title).to.equal(\"Test - owned\");",
+              "    pm.expect(data.owner_id).to.equal(2);",
+              "    pm.expect(data.members).to.be.an(\"array\");",
+              "    pm.expect(data.tasks).to.be.an(\"array\").that.is.empty;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/boards/1/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "boards",
+            "1",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Board detail – member",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Board member receives 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response contains the shared board and member\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data.id).to.equal(2);",
+              "    pm.expect(data.title).to.equal(\"Test - shared\");",
+              "    pm.expect(data.owner_id).to.equal(1);",
+              "",
+              "    const member = data.members.find(user => user.id === 2);",
+              "    pm.expect(member).to.have.all.keys(\"id\", \"email\", \"fullname\");",
+              "    pm.expect(member.email).to.equal(\"postman@example.com\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/boards/2/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "boards",
+            "2",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Board detail – forbidden",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Foreign board returns 403\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});",
+              "",
+              "pm.test(\"Response contains no board details\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data).to.have.property(\"detail\");",
+              "    pm.expect(data).not.to.have.property(\"members\");",
+              "    pm.expect(data).not.to.have.property(\"title\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/boards/3/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "boards",
+            "3",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Board detail – not found",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Unknown board returns 404\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "",
+              "pm.test(\"Response contains a detail error\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/boards/999999/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "boards",
+            "999999",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Board detail – unauthorized",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Board detail without token returns 401\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "",
+              "pm.test(\"Response contains no board details\", function () {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data).to.have.property(\"detail\");",
+              "    pm.expect(data).not.to.have.property(\"members\");",
+              "    pm.expect(data).not.to.have.property(\"title\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a",
+            "disabled": true
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/boards/1/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "boards",
+            "1",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
       "name": "Boards – success",
       "event": [
         {
