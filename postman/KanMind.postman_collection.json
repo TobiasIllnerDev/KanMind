@@ -450,6 +450,156 @@
         "description": "This is a POST request, submitting data to an API via the request body. This request submits JSON data, and the data is reflected in the response.\n\nA successful POST request typically returns a `200 OK` or `201 Created` response code."
       },
       "response": []
+    },
+    {
+      "name": "Boards – unauthorized",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Boards without token returns 401\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "",
+              "pm.test(\"Response contains an authentication error\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/boards/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "boards",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Boards – success",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Boards with valid token returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response is a list\", function () {",
+              "    pm.expect(pm.response.json()).to.be.an(\"array\");",
+              "});",
+              "pm.test(\"Owned and shared boards are visible, foreign board is hidden\", function () {",
+              "    const boards = pm.response.json();",
+              "    const titles = boards.map(board => board.title);",
+              "",
+              "    pm.expect(titles).to.include(\"Test - owned\");",
+              "    pm.expect(titles).to.include(\"Test - shared\");",
+              "    pm.expect(titles).not.to.include(\"Test - hidden\");",
+              "});",
+              "",
+              "pm.test(\"Boards contain the documented fields\", function () {",
+              "    pm.response.json().forEach(function (board) {",
+              "        pm.expect(board).to.have.all.keys(",
+              "            \"id\", \"title\", \"member_count\", \"ticket_count\",",
+              "            \"tasks_to_do_count\", \"tasks_high_prio_count\", \"owner_id\"",
+              "        );",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/boards/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "boards",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Boards – invalid token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Invalid token returns 401\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "",
+              "pm.test(\"Response contains an authentication error\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token invalid"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/boards/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "boards",
+            ""
+          ]
+        }
+      },
+      "response": []
     }
   ]
 }
