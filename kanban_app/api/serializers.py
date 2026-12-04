@@ -7,7 +7,8 @@ from ..models import Board
 class BoardSerializer(serializers.ModelSerializer):
     """Validate board input and expose the documented overview fields."""
 
-    member_count = serializers.IntegerField(source="members.count", read_only=True)
+    member_count = serializers.IntegerField(
+        source="members.count", read_only=True)
     ticket_count = serializers.IntegerField(read_only=True, default=0)
     tasks_to_do_count = serializers.IntegerField(read_only=True, default=0)
     tasks_high_prio_count = serializers.IntegerField(read_only=True, default=0)
@@ -47,7 +48,8 @@ class BoardUpdateSerializer(serializers.ModelSerializer):
     """Update title and membership, returning expanded user data."""
 
     owner_data = BoardMemberSerializer(source="owner", read_only=True)
-    members_data = BoardMemberSerializer(source="members", many=True, read_only=True)
+    members_data = BoardMemberSerializer(
+        source="members", many=True, read_only=True)
 
     class Meta:
         model = Board
