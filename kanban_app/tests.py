@@ -194,3 +194,97 @@ class BoardDetailTests(APITestCase):
         self.authenticate(self.owner)
         self.board.members.clear()
         self.assertEqual(self.client.get(self.url).data["members"], [])
+
+
+class BoardUpdateTests(APITestCase):
+    """Verify partial updates and membership replacement permissions."""
+
+    def setUp(self):
+        """Create a board, its current member and an unrelated user."""
+        users = get_user_model().objects
+        self.owner = users.create_user(email="patch-owner@example.com")
+        self.member = users.create_user(email="patch-member@example.com")
+        self.outsider = users.create_user(email="patch-outsider@example.com")
+        self.board = Board.objects.create(title="Original", owner=self.owner)
+        self.board.members.add(self.member)
+        self.url = f"/api/boards/{self.board.pk}/"
+        self.authenticate(self.owner)
+
+    def authenticate(self, user):
+        """Authenticate with a real token."""
+        token, _ = Token.objects.get_or_create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+
+    def patch(self, **data):
+        """Send a partial JSON update."""
+        return self.client.patch(self.url, data, format="json")
+
+    def test_title_only_preserves_members(self):
+        """Omitted membership remains unchanged."""
+        response = self.patch(title="Changed")
+        self.assertEqual(response.status_code, 200)
+        self.board.refresh_from_db()
+        self.assertEqual(self.board.title, "Changed")
+        self.assertEqual(list(self.board.members.all()), [self.member])
+
+    def test_replaces_members_and_response(self):
+        """Replace membership and expose only documented user fields."""
+        response = self.patch(members=[self.owner.pk, self.outsider.pk])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.data),
+                         {"id", "title", "owner_data", "members_data"})
+        self.assertEqual(response.data["owner_data"]["id"], self.owner.pk)
+        for user in [response.data["owner_data"], *response.data["members_data"]]:
+            self.assertEqual(set(user), {"id", "email", "fullname"})
+        self.assertCountEqual([row["id"] for row in response.data["members_data"]],
+                              [self.owner.pk, self.outsider.pk])
+        self.assertFalse(self.board.members.filter(pk=self.member.pk).exists())
+
+    def test_member_can_update_and_remove_self(self):
+        """Authorize before updating, then enforce the changed membership."""
+        self.authenticate(self.member)
+        response = self.patch(title="By member", members=[])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["members_data"], [])
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_invalid_input_leaves_board_unchanged(self):
+        """Reject invalid data before title or membership is saved."""
+        for data in ({"title": ""}, {"title": "x" * 256},
+                     {"title": "Changed", "members": [999999]},
+                     {"members": None}, {"members": "invalid"}):
+            with self.subTest(data=data):
+                self.assertEqual(self.patch(**data).status_code, 400)
+                self.board.refresh_from_db()
+                self.assertEqual(self.board.title, "Original")
+                self.assertEqual(list(self.board.members.all()), [self.member])
+
+    def test_outsider_cannot_update(self):
+        """Membership and title remain untouched after forbidden updates."""
+        self.authenticate(self.outsider)
+        self.assertEqual(self.patch(title="Forbidden").status_code, 403)
+        self.board.refresh_from_db()
+        self.assertEqual(self.board.title, "Original")
+
+    def test_missing_board(self):
+        """Return 404 for an unknown board."""
+        self.url = "/api/boards/999999/"
+        self.assertEqual(self.patch(title="Missing").status_code, 404)
+
+    def test_requires_valid_token(self):
+        """Require authentication for partial updates."""
+        for header in ("", "Token invalid"):
+            self.client.credentials(HTTP_AUTHORIZATION=header)
+            self.assertEqual(self.patch(title="Unauthorized").status_code, 401)
+
+    def test_cannot_change_owner_or_tasks(self):
+        """Only title and members are writable."""
+        response = self.patch(owner_id=self.outsider.pk, tasks=[{"id": 1}])
+        self.assertEqual(response.status_code, 200)
+        self.board.refresh_from_db()
+        self.assertEqual(self.board.owner_id, self.owner.pk)
+        self.assertEqual(self.board.title, "Original")
+
+    def test_put_not_enabled(self):
+        """Expose partial updates only, as documented."""
+        self.assertEqual(self.client.put(self.url, {}).status_code, 405)

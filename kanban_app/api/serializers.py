@@ -41,3 +41,16 @@ class BoardDetailSerializer(serializers.ModelSerializer):
         model = Board
         fields = ["id", "title", "owner_id", "members", "tasks"]
         read_only_fields = fields
+
+
+class BoardUpdateSerializer(serializers.ModelSerializer):
+    """Update title and membership, returning expanded user data."""
+
+    owner_data = BoardMemberSerializer(source="owner", read_only=True)
+    members_data = BoardMemberSerializer(source="members", many=True, read_only=True)
+
+    class Meta:
+        model = Board
+        fields = ["id", "title", "owner_data", "members_data", "members"]
+        read_only_fields = ["id"]
+        extra_kwargs = {"members": {"write_only": True}}

@@ -1,11 +1,15 @@
 from django.db.models import Q
 from rest_framework.authentication import TokenAuthentication
-from rest_framework.generics import ListCreateAPIView, RetrieveAPIView
+from rest_framework.generics import ListCreateAPIView, RetrieveUpdateAPIView
 from rest_framework.permissions import IsAuthenticated
 
 from ..models import Board
 from .permissions import IsBoardOwnerOrMember
-from .serializers import BoardDetailSerializer, BoardSerializer
+from .serializers import (
+    BoardDetailSerializer,
+    BoardSerializer,
+    BoardUpdateSerializer,
+)
 
 
 class BoardListView(ListCreateAPIView):
@@ -28,11 +32,18 @@ class BoardListView(ListCreateAPIView):
         serializer.save(owner=self.request.user)
 
 
-class BoardDetailView(RetrieveAPIView):
-    """Retrieve board details, distinguishing forbidden from missing boards."""
+class BoardDetailView(RetrieveUpdateAPIView):
+    """Retrieve and partially update boards accessible to the current user."""
 
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated, IsBoardOwnerOrMember]
     serializer_class = BoardDetailSerializer
-    queryset = Board.objects.prefetch_related("members")
+    queryset = Board.objects.select_related("owner").prefetch_related("members")
     lookup_url_kwarg = "board_id"
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get_serializer_class(self):
+        """Use the documented response shape for each request method."""
+        if self.request.method == "PATCH":
+            return BoardUpdateSerializer
+        return BoardDetailSerializer
