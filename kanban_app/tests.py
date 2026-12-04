@@ -288,3 +288,55 @@ class BoardUpdateTests(APITestCase):
     def test_put_not_enabled(self):
         """Expose partial updates only, as documented."""
         self.assertEqual(self.client.put(self.url, {}).status_code, 405)
+
+
+class BoardDeleteTests(APITestCase):
+    """Verify owner-only deletion without modifying unrelated data."""
+
+    def setUp(self):
+        """Prepare ownership, membership and an unrelated board."""
+        users = get_user_model().objects
+        self.owner = users.create_user(email="delete-owner@example.com")
+        self.member = users.create_user(email="delete-member@example.com")
+        self.outsider = users.create_user(email="delete-outsider@example.com")
+        self.board = Board.objects.create(title="Delete me", owner=self.owner)
+        self.board.members.add(self.member)
+        self.other = Board.objects.create(title="Keep me", owner=self.owner)
+        self.url = f"/api/boards/{self.board.pk}/"
+
+    def authenticate(self, user):
+        """Authenticate using a real token header."""
+        token, _ = Token.objects.get_or_create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+
+    def test_owner_deletes_board(self):
+        """Return an empty 204, removing only the targeted board."""
+        self.authenticate(self.owner)
+        response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b"")
+        self.assertFalse(Board.objects.filter(pk=self.board.pk).exists())
+        self.assertTrue(Board.objects.filter(pk=self.other.pk).exists())
+        self.assertEqual(get_user_model().objects.count(), 3)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertEqual(self.client.delete(self.url).status_code, 404)
+
+    def test_member_and_outsider_cannot_delete(self):
+        """Being a member is insufficient for deletion."""
+        for user in (self.member, self.outsider):
+            with self.subTest(user=user.email):
+                self.authenticate(user)
+                self.assertEqual(self.client.delete(self.url).status_code, 403)
+                self.assertTrue(Board.objects.filter(pk=self.board.pk).exists())
+
+    def test_requires_valid_token(self):
+        """Anonymous or invalid-token attempts cannot delete a board."""
+        for header in ("", "Token invalid"):
+            self.client.credentials(HTTP_AUTHORIZATION=header)
+            self.assertEqual(self.client.delete(self.url).status_code, 401)
+            self.assertTrue(Board.objects.filter(pk=self.board.pk).exists())
+
+    def test_missing_board(self):
+        """Authenticated deletion of an unknown board returns 404."""
+        self.authenticate(self.owner)
+        self.assertEqual(self.client.delete("/api/boards/999999/").status_code, 404)

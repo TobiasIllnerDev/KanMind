@@ -1,6 +1,6 @@
 from django.db.models import Q
 from rest_framework.authentication import TokenAuthentication
-from rest_framework.generics import ListCreateAPIView, RetrieveUpdateAPIView
+from rest_framework.generics import ListCreateAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.permissions import IsAuthenticated
 
 from ..models import Board
@@ -32,15 +32,15 @@ class BoardListView(ListCreateAPIView):
         serializer.save(owner=self.request.user)
 
 
-class BoardDetailView(RetrieveUpdateAPIView):
-    """Retrieve and partially update boards accessible to the current user."""
+class BoardDetailView(RetrieveUpdateDestroyAPIView):
+    """Retrieve/update accessible boards and allow owners to delete them."""
 
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated, IsBoardOwnerOrMember]
     serializer_class = BoardDetailSerializer
     queryset = Board.objects.select_related("owner").prefetch_related("members")
     lookup_url_kwarg = "board_id"
-    http_method_names = ["get", "patch", "head", "options"]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
 
     def get_serializer_class(self):
         """Use the documented response shape for each request method."""
