@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from ..models import Board
@@ -19,3 +20,24 @@ class BoardSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "owner_id"]
         extra_kwargs = {"members": {"write_only": True}}
+
+
+class BoardMemberSerializer(serializers.ModelSerializer):
+    """Expose only the user fields required by board membership responses."""
+
+    class Meta:
+        model = get_user_model()
+        fields = ["id", "email", "fullname"]
+        read_only_fields = fields
+
+
+class BoardDetailSerializer(serializers.ModelSerializer):
+    """Expose board details; task integration follows the task model."""
+
+    members = BoardMemberSerializer(many=True, read_only=True)
+    tasks = serializers.ListField(read_only=True, default=list)
+
+    class Meta:
+        model = Board
+        fields = ["id", "title", "owner_id", "members", "tasks"]
+        read_only_fields = fields

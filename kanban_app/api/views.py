@@ -1,10 +1,11 @@
 from django.db.models import Q
 from rest_framework.authentication import TokenAuthentication
-from rest_framework.generics import ListCreateAPIView
+from rest_framework.generics import ListCreateAPIView, RetrieveAPIView
 from rest_framework.permissions import IsAuthenticated
 
 from ..models import Board
-from .serializers import BoardSerializer
+from .permissions import IsBoardOwnerOrMember
+from .serializers import BoardDetailSerializer, BoardSerializer
 
 
 class BoardListView(ListCreateAPIView):
@@ -25,3 +26,13 @@ class BoardListView(ListCreateAPIView):
     def perform_create(self, serializer):
         """Set ownership from the token, never from client input."""
         serializer.save(owner=self.request.user)
+
+
+class BoardDetailView(RetrieveAPIView):
+    """Retrieve board details, distinguishing forbidden from missing boards."""
+
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated, IsBoardOwnerOrMember]
+    serializer_class = BoardDetailSerializer
+    queryset = Board.objects.prefetch_related("members")
+    lookup_url_kwarg = "board_id"

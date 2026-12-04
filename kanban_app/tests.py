@@ -137,3 +137,60 @@ class BoardCreateTests(APITestCase):
         response = self.client.get("/api/boards/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, [created])
+
+
+class BoardDetailTests(APITestCase):
+    """Verify detail response, membership access and error statuses."""
+
+    def setUp(self):
+        """Create a board with an owner and a distinct member."""
+        users = get_user_model().objects
+        self.owner = users.create_user(email="detail-owner@example.com")
+        self.member = users.create_user(email="detail-member@example.com")
+        self.outsider = users.create_user(email="outsider@example.com")
+        self.board = Board.objects.create(title="Detail", owner=self.owner)
+        self.board.members.add(self.member)
+        self.url = f"/api/boards/{self.board.pk}/"
+
+    def authenticate(self, user):
+        """Authenticate through an actual token header."""
+        token, _ = Token.objects.get_or_create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+
+    def test_owner_response(self):
+        """Owners need not be members and member data excludes credentials."""
+        self.authenticate(self.owner)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, {
+            "id": self.board.pk, "title": "Detail", "owner_id": self.owner.pk,
+            "members": [{"id": self.member.pk, "email": self.member.email,
+                         "fullname": self.member.fullname}], "tasks": [],
+        })
+
+    def test_member_access(self):
+        """Explicit members can retrieve a board they do not own."""
+        self.authenticate(self.member)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_outsider_forbidden(self):
+        """Existing inaccessible boards return 403 as documented."""
+        self.authenticate(self.outsider)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_missing_board(self):
+        """An authenticated request for a nonexistent board returns 404."""
+        self.authenticate(self.owner)
+        self.assertEqual(self.client.get("/api/boards/999999/").status_code, 404)
+
+    def test_requires_token(self):
+        """Anonymous and invalid-token requests return 401."""
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+        self.client.credentials(HTTP_AUTHORIZATION="Token invalid")
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+
+    def test_empty_members(self):
+        """An owner can retrieve a board with no members."""
+        self.authenticate(self.owner)
+        self.board.members.clear()
+        self.assertEqual(self.client.get(self.url).data["members"], [])
