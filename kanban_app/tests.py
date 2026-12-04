@@ -340,3 +340,55 @@ class BoardDeleteTests(APITestCase):
         """Authenticated deletion of an unknown board returns 404."""
         self.authenticate(self.owner)
         self.assertEqual(self.client.delete("/api/boards/999999/").status_code, 404)
+
+
+class EmailCheckTests(APITestCase):
+    """Verify lookup results, input validation and authentication."""
+
+    def setUp(self):
+        """Authenticate a user and prepare another registered email."""
+        users = get_user_model().objects
+        self.user = users.create_user(email="lookup@example.com", fullname="Lookup")
+        self.other = users.create_user(email="other+tag@example.com", fullname="Other")
+        token = Token.objects.create(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.url = "/api/email-check/"
+
+    def test_existing_user(self):
+        """Return only id, email and fullname, without requiring a shared board."""
+        response = self.client.get(self.url, {"email": self.other.email})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, {
+            "id": self.other.pk, "email": self.other.email, "fullname": "Other",
+        })
+
+    def test_own_email(self):
+        """A user can look up their own registered address."""
+        response = self.client.get(self.url, {"email": self.user.email})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["id"], self.user.pk)
+
+    def test_missing_blank_and_invalid_email(self):
+        """Require a nonempty, well-formed email query parameter."""
+        for query in ({}, {"email": ""}, {"email": "invalid"}):
+            with self.subTest(query=query):
+                response = self.client.get(self.url, query)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("email", response.data)
+
+    def test_unknown_email(self):
+        """A valid but unregistered email returns 404."""
+        response = self.client.get(self.url, {"email": "missing@example.com"})
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("detail", response.data)
+
+    def test_requires_valid_token(self):
+        """Reject unauthenticated and invalid-token lookups."""
+        for header in ("", "Token invalid"):
+            self.client.credentials(HTTP_AUTHORIZATION=header)
+            response = self.client.get(self.url, {"email": self.other.email})
+            self.assertEqual(response.status_code, 401)
+
+    def test_post_not_enabled(self):
+        """Lookup accepts GET rather than a JSON POST body."""
+        self.assertEqual(self.client.post(self.url, {}).status_code, 405)

@@ -1,14 +1,20 @@
+from django.contrib.auth import get_user_model
 from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.generics import ListCreateAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from ..models import Board
 from .permissions import IsBoardOwnerOrMember
 from .serializers import (
     BoardDetailSerializer,
+    BoardMemberSerializer,
     BoardSerializer,
     BoardUpdateSerializer,
+    EmailCheckSerializer,
 )
 
 
@@ -47,3 +53,19 @@ class BoardDetailView(RetrieveUpdateDestroyAPIView):
         if self.request.method == "PATCH":
             return BoardUpdateSerializer
         return BoardDetailSerializer
+
+
+class EmailCheckView(APIView):
+    """Look up a registered user by a validated email query parameter."""
+
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """Return public user fields or the documented validation/not-found error."""
+        serializer = EmailCheckSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        user = get_object_or_404(
+            get_user_model(), email=serializer.validated_data["email"]
+        )
+        return Response(BoardMemberSerializer(user).data)

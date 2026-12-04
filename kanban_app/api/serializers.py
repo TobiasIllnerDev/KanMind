@@ -4,6 +4,12 @@ from rest_framework import serializers
 from ..models import Board
 
 
+class EmailCheckSerializer(serializers.Serializer):
+    """Validate the required email query parameter."""
+
+    email = serializers.EmailField()
+
+
 class BoardSerializer(serializers.ModelSerializer):
     """Validate board input and expose the documented overview fields."""
 
