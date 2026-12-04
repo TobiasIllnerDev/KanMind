@@ -15,9 +15,17 @@ class BoardSerializer(serializers.ModelSerializer):
 
     member_count = serializers.IntegerField(
         source="members.count", read_only=True)
-    ticket_count = serializers.IntegerField(read_only=True, default=0)
-    tasks_to_do_count = serializers.IntegerField(read_only=True, default=0)
-    tasks_high_prio_count = serializers.IntegerField(read_only=True, default=0)
+    ticket_count = serializers.IntegerField(source="tasks.count", read_only=True)
+    tasks_to_do_count = serializers.SerializerMethodField()
+    tasks_high_prio_count = serializers.SerializerMethodField()
+
+    def get_tasks_to_do_count(self, board):
+        """Count tasks waiting to be started."""
+        return board.tasks.filter(status="to-do").count()
+
+    def get_tasks_high_prio_count(self, board):
+        """Count high priority tasks."""
+        return board.tasks.filter(priority="high").count()
 
     class Meta:
         model = Board
@@ -39,10 +47,16 @@ class BoardMemberSerializer(serializers.ModelSerializer):
 
 
 class BoardDetailSerializer(serializers.ModelSerializer):
-    """Expose board details; task integration follows the task model."""
+    """Expose board details and their tasks."""
 
     members = BoardMemberSerializer(many=True, read_only=True)
-    tasks = serializers.ListField(read_only=True, default=list)
+    tasks = serializers.SerializerMethodField()
+
+    def get_tasks(self, board):
+        """Serialize related tasks using their documented detail fields."""
+        from tasks_app.api.serializers import TaskCreateSerializer
+
+        return TaskCreateSerializer(board.tasks.all(), many=True).data
 
     class Meta:
         model = Board

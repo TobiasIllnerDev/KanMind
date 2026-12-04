@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'auth_app',
     'kanban_app',
+    'tasks_app',
     'rest_framework.authtoken',
 ]
 
