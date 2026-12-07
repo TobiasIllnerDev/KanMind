@@ -72,6 +72,74 @@ class AssignedTaskListTests(APITestCase):
         self.assertEqual(self.client.post(self.url, {}).status_code, 405)
 
 
+class ReviewingTaskListTests(APITestCase):
+    """Verify reviewer filtering, representation and authentication."""
+
+    def setUp(self):
+        """Prepare two users and authenticate the reviewer."""
+        users = get_user_model().objects
+        self.user = users.create_user(email="reviewing@example.com")
+        self.other = users.create_user(email="other-reviewer@example.com")
+        self.board = Board.objects.create(title="Review board", owner=self.other)
+        self.board.members.add(self.user, self.other)
+        token = Token.objects.create(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.url = "/api/tasks/reviewing/"
+
+    def task(self, **changes):
+        """Create a task with explicit review assignments."""
+        data = dict(board=self.board, title="Review task", description="Work",
+                    status="to-do", priority="high", due_date="2026-12-20")
+        return Task.objects.create(**(data | changes))
+
+    def test_only_reviewing_tasks_are_returned_across_statuses(self):
+        """Include every status while excluding other review assignments."""
+        expected = [self.task(reviewer=self.user, status=status).pk
+                    for status in ("to-do", "in-progress", "review", "done")]
+        self.task(assignee=self.user, reviewer=self.other)
+        self.task(assignee=self.user)
+        self.task()
+        response = self.client.get(self.url, {"reviewer_id": self.other.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([task["id"] for task in response.data], expected)
+
+    def test_response_fields(self):
+        """Return the documented fields with expanded user information."""
+        task = self.task(assignee=self.other, reviewer=self.user)
+        data = self.client.get(self.url).data[0]
+        self.assertEqual(set(data), {"id", "board", "title", "description",
+                         "status", "priority", "assignee", "reviewer",
+                         "due_date", "comments_count"})
+        self.assertEqual(data["board"], task.board_id)
+        self.assertEqual(data["assignee"]["id"], self.other.pk)
+        self.assertEqual(data["reviewer"], {"id": self.user.pk,
+                         "email": self.user.email, "fullname": self.user.fullname})
+        self.assertEqual(data["due_date"], "2026-12-20")
+        self.assertEqual(data["comments_count"], 0)
+
+    def test_null_assignee(self):
+        """Return review tasks without requiring an assignee."""
+        self.task(reviewer=self.user)
+        self.assertIsNone(self.client.get(self.url).data[0]["assignee"])
+
+    def test_empty_list(self):
+        """Return an empty array when the user has no reviews."""
+        self.task(reviewer=self.other)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
+    def test_authentication(self):
+        """Reject absent and invalid tokens."""
+        for header in ("", "Token invalid"):
+            self.client.credentials(HTTP_AUTHORIZATION=header)
+            self.assertEqual(self.client.get(self.url).status_code, 401)
+
+    def test_post_not_allowed(self):
+        """Keep the reviewer list read-only."""
+        self.assertEqual(self.client.post(self.url, {}).status_code, 405)
+
+
 class TaskCreateTests(APITestCase):
     """Verify creation, assignments, validation and access control."""
 

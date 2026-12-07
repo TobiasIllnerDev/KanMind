@@ -29,3 +29,19 @@ class AssignedTaskListView(ListAPIView):
         return self.queryset.filter(assignee=self.request.user).select_related(
             "board", "assignee", "reviewer"
         ).order_by("id")
+
+
+class ReviewingTaskListView(ListAPIView):
+    """List tasks the authenticated user is assigned to review."""
+
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+    serializer_class = TaskCreateSerializer
+    queryset = Task.objects.all()
+    pagination_class = None
+
+    def get_queryset(self):
+        """Restrict results to the current reviewer across all statuses."""
+        return self.queryset.filter(reviewer=self.request.user).select_related(
+            "board", "assignee", "reviewer"
+        ).order_by("id")
