@@ -40,7 +40,7 @@
         "header": [],
         "body": {
           "mode": "raw",
-          "raw": "{\r\n  \"fullname\": \"Success Test\",\r\n  \"email\": \"success-{{$guid}}@example.com\",\r\n  \"password\": \"ExamplePass123!\",\r\n  \"repeated_password\": \"ExamplePass123!\"\r\n}",
+          "raw": "{\r\n  \"fullname\": \"Outside User\",\r\n  \"email\": \"outside@example.com\",\r\n  \"password\": \"Testpasswort123!\",\r\n  \"repeated_password\": \"Testpasswort123!\"\r\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -2502,7 +2502,7 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Ersteller darf die Task löschen\", function () {",
+              "pm.test(\"Board-Eigentümer darf die Task löschen\", function () {",
               "    pm.response.to.have.status(204);",
               "});",
               "",
@@ -2601,6 +2601,199 @@
             "api",
             "tasks",
             "1",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task comments – empty",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Kommentarabruf liefert 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Task ohne Kommentare liefert eine leere Liste\", function () {",
+              "    pm.expect(pm.response.json()).to.eql([]);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/1/comments/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            "1",
+            "comments",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task comments – unauthorized",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Ohne Token wird 401 zurückgegeben\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "",
+              "pm.test(\"Antwort enthält eine Fehlermeldung\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a",
+            "disabled": true
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/1/comments/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            "1",
+            "comments",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task comments – forbidden",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Nichtmitglied erhält 403\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});",
+              "",
+              "pm.test(\"Antwort enthält eine Fehlermeldung\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token 1b7852c1ce22f81e77036e8546f94e92e812e96d"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/1/comments/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            "1",
+            "comments",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Task comments – not found",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Unbekannte Task liefert 404\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "",
+              "pm.test(\"Antwort enthält eine Fehlermeldung\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/999999/comments/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            "999999",
+            "comments",
             ""
           ]
         }
