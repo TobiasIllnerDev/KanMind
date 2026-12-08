@@ -1,14 +1,14 @@
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework import serializers
 
-
 User = get_user_model()
 
 
 class RegistrationSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     repeated_password = serializers.CharField(
-        write_only=True, trim_whitespace=False)
+        write_only=True, trim_whitespace=False
+    )
 
     class Meta:
         model = User

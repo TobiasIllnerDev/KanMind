@@ -2,6 +2,9 @@ from django.contrib.auth import get_user_model
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
+from tasks_app.models import Comment, Task
+from tasks_app.test_helpers import create_task
+
 from .models import Board
 
 
@@ -11,7 +14,9 @@ class BoardListTests(APITestCase):
     def setUp(self):
         """Prepare owners, membership-only boards and an unrelated board."""
         users = get_user_model().objects
-        self.user = users.create_user(email="owner@example.com", password="test")
+        self.user = users.create_user(
+            email="owner@example.com", password="test"
+        )
         other = users.create_user(email="other@example.com", password="test")
         self.owned = Board.objects.create(title="Owned", owner=self.user)
         self.shared = Board.objects.create(title="Shared", owner=other)
@@ -38,18 +43,16 @@ class BoardListTests(APITestCase):
         self.authenticate()
         response = self.client.get("/api/boards/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([row["id"] for row in response.data],
-                         [self.owned.id, self.shared.id])
+        self.assertEqual(
+            [row["id"] for row in response.data],
+            [self.owned.id, self.shared.id],
+        )
 
     def test_response_fields_and_counts(self):
         """Expose the documented counts without member details."""
         self.authenticate()
         row = self.client.get("/api/boards/").data[0]
-        self.assertEqual(row, {
-            "id": self.owned.id, "title": "Owned", "member_count": 2,
-            "ticket_count": 0, "tasks_to_do_count": 0,
-            "tasks_high_prio_count": 0, "owner_id": self.user.id,
-        })
+        self.assertEqual(row, self._expected_data())
 
     def test_empty_list(self):
         """Users without boards receive an empty JSON list."""
@@ -58,6 +61,17 @@ class BoardListTests(APITestCase):
         self.shared.members.clear()
         self.assertEqual(self.client.get("/api/boards/").data, [])
 
+    def _expected_data(self):
+        """Build the scenario data used by this test."""
+        return dict(
+            id=self.owned.id,
+            title="Owned",
+            member_count=2,
+            ticket_count=0,
+            tasks_to_do_count=0,
+            tasks_high_prio_count=0,
+            owner_id=self.user.id,
+        )
 
 
 class BoardCreateTests(APITestCase):
@@ -66,8 +80,12 @@ class BoardCreateTests(APITestCase):
     def setUp(self):
         """Create two users and authenticate the owner."""
         users = get_user_model().objects
-        self.owner = users.create_user(email="creator@example.com", password="test")
-        self.member = users.create_user(email="member@example.com", password="test")
+        self.owner = users.create_user(
+            email="creator@example.com", password="test"
+        )
+        self.member = users.create_user(
+            email="member@example.com", password="test"
+        )
         token = Token.objects.create(user=self.owner)
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
 
@@ -84,11 +102,7 @@ class BoardCreateTests(APITestCase):
         board = Board.objects.get(pk=response.data["id"])
         self.assertEqual(board.owner, self.owner)
         self.assertEqual(list(board.members.all()), [self.member])
-        self.assertEqual(response.data, {
-            "id": board.id, "title": "New board", "member_count": 1,
-            "ticket_count": 0, "tasks_to_do_count": 0,
-            "tasks_high_prio_count": 0, "owner_id": self.owner.id,
-        })
+        self.assertEqual(response.data, self._expected_data(board))
 
     def test_owner_can_be_member(self):
         """Only explicitly selected members count, including the owner."""
@@ -103,23 +117,35 @@ class BoardCreateTests(APITestCase):
         self.assertEqual(response.data["member_count"], 0)
 
     def test_owner_cannot_be_forged(self):
-        """Ignore client-supplied ownership and keep the authenticated owner."""
-        response = self.post_board(owner_id=self.member.id, owner=self.member.id)
+        """
+        Ignore client-supplied ownership and keep the authenticated
+        owner.
+        """
+        response = self.post_board(
+            owner_id=self.member.id, owner=self.member.id
+        )
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["owner_id"], self.owner.id)
 
     def test_invalid_input_creates_no_board(self):
         """Reject invalid titles and members before persisting anything."""
-        for data in ({"title": ""}, {"title": "x" * 256},
-                     {"members": [999999]}, {"members": ["invalid"]},
-                     {"members": "invalid"}, {"members": None}):
+        for data in (
+            {"title": ""},
+            {"title": "x" * 256},
+            {"members": [999999]},
+            {"members": ["invalid"]},
+            {"members": "invalid"},
+            {"members": None},
+        ):
             with self.subTest(data=data):
                 self.assertEqual(self.post_board(**data).status_code, 400)
                 self.assertFalse(Board.objects.exists())
 
     def test_missing_title(self):
         """Require a title."""
-        response = self.client.post("/api/boards/", {"members": []}, format="json")
+        response = self.client.post(
+            "/api/boards/", {"members": []}, format="json"
+        )
         self.assertEqual(response.status_code, 400)
         self.assertIn("title", response.data)
         self.assertFalse(Board.objects.exists())
@@ -137,6 +163,18 @@ class BoardCreateTests(APITestCase):
         response = self.client.get("/api/boards/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, [created])
+
+    def _expected_data(self, board):
+        """Build the scenario data used by this test."""
+        return dict(
+            id=board.id,
+            title="New board",
+            member_count=1,
+            ticket_count=0,
+            tasks_to_do_count=0,
+            tasks_high_prio_count=0,
+            owner_id=self.owner.id,
+        )
 
 
 class BoardDetailTests(APITestCase):
@@ -162,11 +200,7 @@ class BoardDetailTests(APITestCase):
         self.authenticate(self.owner)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data, {
-            "id": self.board.pk, "title": "Detail", "owner_id": self.owner.pk,
-            "members": [{"id": self.member.pk, "email": self.member.email,
-                         "fullname": self.member.fullname}], "tasks": [],
-        })
+        self.assertEqual(response.data, self._expected_board_detail())
 
     def test_member_access(self):
         """Explicit members can retrieve a board they do not own."""
@@ -181,7 +215,9 @@ class BoardDetailTests(APITestCase):
     def test_missing_board(self):
         """An authenticated request for a nonexistent board returns 404."""
         self.authenticate(self.owner)
-        self.assertEqual(self.client.get("/api/boards/999999/").status_code, 404)
+        self.assertEqual(
+            self.client.get("/api/boards/999999/").status_code, 404
+        )
 
     def test_requires_token(self):
         """Anonymous and invalid-token requests return 401."""
@@ -194,6 +230,24 @@ class BoardDetailTests(APITestCase):
         self.authenticate(self.owner)
         self.board.members.clear()
         self.assertEqual(self.client.get(self.url).data["members"], [])
+
+    def _expected_board_detail(self):
+        """Build the scenario data used by this test."""
+        return dict(
+            id=self.board.pk,
+            title="Detail",
+            owner_id=self.owner.pk,
+            members=[self._expected_member()],
+            tasks=[],
+        )
+
+    def _expected_member(self):
+        """Return the public fields of the board member."""
+        return {
+            "id": self.member.pk,
+            "email": self.member.email,
+            "fullname": self.member.fullname,
+        }
 
 
 class BoardUpdateTests(APITestCase):
@@ -231,13 +285,23 @@ class BoardUpdateTests(APITestCase):
         """Replace membership and expose only documented user fields."""
         response = self.patch(members=[self.owner.pk, self.outsider.pk])
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(set(response.data),
-                         {"id", "title", "owner_data", "members_data"})
+        self.assertEqual(
+            set(response.data), {"id", "title", "owner_data", "members_data"}
+        )
         self.assertEqual(response.data["owner_data"]["id"], self.owner.pk)
-        for user in [response.data["owner_data"], *response.data["members_data"]]:
+        self._assert_replacement_members(response.data)
+
+    def _assert_replacement_members(self, data):
+        """Check expanded members and removal of the previous member."""
+        for user in [
+            data["owner_data"],
+            *data["members_data"],
+        ]:
             self.assertEqual(set(user), {"id", "email", "fullname"})
-        self.assertCountEqual([row["id"] for row in response.data["members_data"]],
-                              [self.owner.pk, self.outsider.pk])
+        self.assertCountEqual(
+            [row["id"] for row in data["members_data"]],
+            [self.owner.pk, self.outsider.pk],
+        )
         self.assertFalse(self.board.members.filter(pk=self.member.pk).exists())
 
     def test_member_can_update_and_remove_self(self):
@@ -250,9 +314,13 @@ class BoardUpdateTests(APITestCase):
 
     def test_invalid_input_leaves_board_unchanged(self):
         """Reject invalid data before title or membership is saved."""
-        for data in ({"title": ""}, {"title": "x" * 256},
-                     {"title": "Changed", "members": [999999]},
-                     {"members": None}, {"members": "invalid"}):
+        for data in (
+            {"title": ""},
+            {"title": "x" * 256},
+            {"title": "Changed", "members": [999999]},
+            {"members": None},
+            {"members": "invalid"},
+        ):
             with self.subTest(data=data):
                 self.assertEqual(self.patch(**data).status_code, 400)
                 self.board.refresh_from_db()
@@ -327,27 +395,47 @@ class BoardDeleteTests(APITestCase):
             with self.subTest(user=user.email):
                 self.authenticate(user)
                 self.assertEqual(self.client.delete(self.url).status_code, 403)
-                self.assertTrue(Board.objects.filter(pk=self.board.pk).exists())
+                self.assertTrue(
+                    Board.objects.filter(pk=self.board.pk).exists()
+                )
 
     def test_deletion_cascades_to_tasks_and_comments(self):
         """Remove child data while preserving another board's task/comments."""
-        from tasks_app.models import Comment, Task
+        tasks, comments = self._prepare_board_children()
+        self._assert_forbidden_board_deletion()
+        self.authenticate(self.owner)
+        self.assertEqual(self.client.delete(self.url).status_code, 204)
+        self._assert_child_deletion(tasks, comments)
 
-        tasks = []
-        comments = []
-        for board in (self.board, self.other):
-            task = Task.objects.create(
-                board=board, creator=self.member, title="Task", description="Work",
-                status="to-do", priority="medium", due_date="2026-12-20")
-            tasks.append(task)
-            comments.append(Comment.objects.create(
-                task=task, author=self.member, content="Comment"))
+    def _prepare_board_children(self):
+        """Create comparable task/comment pairs on two distinct boards."""
+        tasks = [
+            self._create_board_task(board)
+            for board in (self.board, self.other)
+        ]
+        comments = [
+            Comment.objects.create(
+                task=task, author=self.member, content="Comment"
+            )
+            for task in tasks
+        ]
+        return tasks, comments
+
+    def _create_board_task(self, board):
+        """Create the child task used by the board cascade scenario."""
+        return create_task(
+            board=board, creator=self.member, title="Task", priority="medium"
+        )
+
+    def _assert_forbidden_board_deletion(self):
+        """Forbidden deletion must preserve both boards' children."""
         self.authenticate(self.member)
         self.assertEqual(self.client.delete(self.url).status_code, 403)
         self.assertEqual(Task.objects.count(), 2)
         self.assertEqual(Comment.objects.count(), 2)
-        self.authenticate(self.owner)
-        self.assertEqual(self.client.delete(self.url).status_code, 204)
+
+    def _assert_child_deletion(self, tasks, comments):
+        """Only the deleted board's tasks and comments should be gone."""
         self.assertFalse(Task.objects.filter(pk=tasks[0].pk).exists())
         self.assertFalse(Comment.objects.filter(pk=comments[0].pk).exists())
         self.assertTrue(Task.objects.filter(pk=tasks[1].pk).exists())
@@ -363,7 +451,9 @@ class BoardDeleteTests(APITestCase):
     def test_missing_board(self):
         """Authenticated deletion of an unknown board returns 404."""
         self.authenticate(self.owner)
-        self.assertEqual(self.client.delete("/api/boards/999999/").status_code, 404)
+        self.assertEqual(
+            self.client.delete("/api/boards/999999/").status_code, 404
+        )
 
 
 class EmailCheckTests(APITestCase):
@@ -372,19 +462,28 @@ class EmailCheckTests(APITestCase):
     def setUp(self):
         """Authenticate a user and prepare another registered email."""
         users = get_user_model().objects
-        self.user = users.create_user(email="lookup@example.com", fullname="Lookup")
-        self.other = users.create_user(email="other+tag@example.com", fullname="Other")
+        self.user = users.create_user(
+            email="lookup@example.com", fullname="Lookup"
+        )
+        self.other = users.create_user(
+            email="other+tag@example.com", fullname="Other"
+        )
         token = Token.objects.create(user=self.user)
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
         self.url = "/api/email-check/"
 
     def test_existing_user(self):
-        """Return only id, email and fullname, without requiring a shared board."""
+        """Return public user fields without requiring a shared board."""
         response = self.client.get(self.url, {"email": self.other.email})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data, {
-            "id": self.other.pk, "email": self.other.email, "fullname": "Other",
-        })
+        self.assertEqual(
+            response.data,
+            {
+                "id": self.other.pk,
+                "email": self.other.email,
+                "fullname": "Other",
+            },
+        )
 
     def test_own_email(self):
         """A user can look up their own registered address."""

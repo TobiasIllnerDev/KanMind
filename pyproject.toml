@@ -1,0 +1,9 @@
+[tool.ruff]
+line-length = 79
+extend-exclude = ["migrations", ".env"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["auth_app", "core", "kanban_app", "tasks_app"]

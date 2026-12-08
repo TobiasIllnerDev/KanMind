@@ -36,21 +36,40 @@ class TaskCreateSerializer(serializers.ModelSerializer):
 
     board = BoardReferenceField()
     assignee_id = serializers.PrimaryKeyRelatedField(
-        source="assignee", queryset=get_user_model().objects.all(),
-        write_only=True, required=False, allow_null=True)
+        source="assignee",
+        queryset=get_user_model().objects.all(),
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
     reviewer_id = serializers.PrimaryKeyRelatedField(
-        source="reviewer", queryset=get_user_model().objects.all(),
-        write_only=True, required=False, allow_null=True)
+        source="reviewer",
+        queryset=get_user_model().objects.all(),
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
     assignee = BoardMemberSerializer(read_only=True)
     reviewer = BoardMemberSerializer(read_only=True)
-    comments_count = serializers.IntegerField(source="comments.count", read_only=True)
+    comments_count = serializers.IntegerField(
+        source="comments.count", read_only=True
+    )
 
     class Meta:
         model = Task
         fields = [
-            "id", "board", "title", "description", "status", "priority",
-            "assignee_id", "reviewer_id", "assignee", "reviewer",
-            "due_date", "comments_count",
+            "id",
+            "board",
+            "title",
+            "description",
+            "status",
+            "priority",
+            "assignee_id",
+            "reviewer_id",
+            "assignee",
+            "reviewer",
+            "due_date",
+            "comments_count",
         ]
         read_only_fields = ["id"]
 
@@ -67,7 +86,8 @@ class TaskCreateSerializer(serializers.ModelSerializer):
             user = attrs.get(field)
             if user and not attrs["board"].members.filter(pk=user.pk).exists():
                 raise serializers.ValidationError(
-                    {f"{field}_id": "User must be a member of this board."})
+                    {f"{field}_id": "User must be a member of this board."}
+                )
         return attrs
 
 
@@ -75,19 +95,35 @@ class TaskUpdateSerializer(serializers.ModelSerializer):
     """Update task fields without changing the board."""
 
     assignee_id = serializers.PrimaryKeyRelatedField(
-        source="assignee", queryset=get_user_model().objects.all(),
-        write_only=True, required=False, allow_null=True)
+        source="assignee",
+        queryset=get_user_model().objects.all(),
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
     reviewer_id = serializers.PrimaryKeyRelatedField(
-        source="reviewer", queryset=get_user_model().objects.all(),
-        write_only=True, required=False, allow_null=True)
+        source="reviewer",
+        queryset=get_user_model().objects.all(),
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
     assignee = BoardMemberSerializer(read_only=True)
     reviewer = BoardMemberSerializer(read_only=True)
 
     class Meta:
         model = Task
         fields = [
-            "id", "title", "description", "status", "priority",
-            "assignee_id", "reviewer_id", "assignee", "reviewer", "due_date",
+            "id",
+            "title",
+            "description",
+            "status",
+            "priority",
+            "assignee_id",
+            "reviewer_id",
+            "assignee",
+            "reviewer",
+            "due_date",
         ]
         read_only_fields = ["id"]
 
@@ -95,11 +131,13 @@ class TaskUpdateSerializer(serializers.ModelSerializer):
         """Keep the board fixed and validate optional assignments."""
         if "board" in self.initial_data:
             raise serializers.ValidationError(
-                {"board": "Changing the board is not allowed."})
+                {"board": "Changing the board is not allowed."}
+            )
         members = self.instance.board.members
         for field in ("assignee", "reviewer"):
             user = attrs.get(field)
             if user and not members.filter(pk=user.pk).exists():
                 raise serializers.ValidationError(
-                    {f"{field}_id": "User must be a member of this board."})
+                    {f"{field}_id": "User must be a member of this board."}
+                )
         return attrs

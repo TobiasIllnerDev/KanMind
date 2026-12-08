@@ -2,7 +2,10 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework.authentication import TokenAuthentication
-from rest_framework.generics import ListCreateAPIView, RetrieveUpdateDestroyAPIView
+from rest_framework.generics import (
+    ListCreateAPIView,
+    RetrieveUpdateDestroyAPIView,
+)
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -29,9 +32,12 @@ class BoardListView(ListCreateAPIView):
     def get_queryset(self):
         """Include owned boards and memberships without duplicate results."""
         user = self.request.user
-        return Board.objects.filter(
-            Q(owner=user) | Q(members=user)
-        ).distinct().prefetch_related("members").order_by("id")
+        return (
+            Board.objects.filter(Q(owner=user) | Q(members=user))
+            .distinct()
+            .prefetch_related("members")
+            .order_by("id")
+        )
 
     def perform_create(self, serializer):
         """Set ownership from the token, never from client input."""
@@ -44,7 +50,9 @@ class BoardDetailView(RetrieveUpdateDestroyAPIView):
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated, IsBoardOwnerOrMember]
     serializer_class = BoardDetailSerializer
-    queryset = Board.objects.select_related("owner").prefetch_related("members")
+    queryset = Board.objects.select_related("owner").prefetch_related(
+        "members"
+    )
     lookup_url_kwarg = "board_id"
     http_method_names = ["get", "patch", "delete", "head", "options"]
 
@@ -62,7 +70,10 @@ class EmailCheckView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        """Return public user fields or the documented validation/not-found error."""
+        """
+        Return public user fields or the documented validation/not-
+        found error.
+        """
         serializer = EmailCheckSerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         user = get_object_or_404(

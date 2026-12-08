@@ -1,12 +1,27 @@
-from rest_framework.authentication import TokenAuthentication
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
-from rest_framework.generics import CreateAPIView, ListAPIView, ListCreateAPIView, UpdateAPIView, DestroyAPIView
+from rest_framework.authentication import TokenAuthentication
+from rest_framework.generics import (
+    CreateAPIView,
+    DestroyAPIView,
+    ListAPIView,
+    ListCreateAPIView,
+    UpdateAPIView,
+)
 from rest_framework.permissions import IsAuthenticated
 
 from tasks_app.models import Comment, Task
-from .permissions import IsCommentAuthor, IsTaskBoardMember, IsTaskCreatorOrBoardOwner
-from .serializers import CommentSerializer, TaskCreateSerializer, TaskUpdateSerializer
+
+from .permissions import (
+    IsCommentAuthor,
+    IsTaskBoardMember,
+    IsTaskCreatorOrBoardOwner,
+)
+from .serializers import (
+    CommentSerializer,
+    TaskCreateSerializer,
+    TaskUpdateSerializer,
+)
 
 
 class TaskCommentDeleteView(DestroyAPIView):
@@ -20,7 +35,9 @@ class TaskCommentDeleteView(DestroyAPIView):
 
     def get_queryset(self):
         """Validate IDs and scope the comment lookup to the URL task."""
-        field = serializers.IntegerField(min_value=1, max_value=9223372036854775807)
+        field = serializers.IntegerField(
+            min_value=1, max_value=9223372036854775807
+        )
         for key in ("task_id", "comment_id"):
             self.kwargs[key] = field.run_validation(self.kwargs[key])
         return Comment.objects.filter(task_id=self.kwargs["task_id"])
@@ -38,14 +55,17 @@ class TaskCommentListView(ListCreateAPIView):
     def get_task(self):
         """Resolve the parent and enforce membership for both operations."""
         task = get_object_or_404(
-            Task.objects.select_related("board"), pk=self.kwargs["task_id"])
+            Task.objects.select_related("board"), pk=self.kwargs["task_id"]
+        )
         self.check_object_permissions(self.request, task)
         return task
 
     def get_queryset(self):
         """Check the parent task before exposing even an empty list."""
         task = self.get_task()
-        return task.comments.select_related("author").order_by("created_at", "id")
+        return task.comments.select_related("author").order_by(
+            "created_at", "id"
+        )
 
     def create(self, request, *args, **kwargs):
         """Check task access before validating the request body."""
@@ -105,9 +125,11 @@ class AssignedTaskListView(ListAPIView):
 
     def get_queryset(self):
         """Restrict results to the current assignee."""
-        return self.queryset.filter(assignee=self.request.user).select_related(
-            "board", "assignee", "reviewer"
-        ).order_by("id")
+        return (
+            self.queryset.filter(assignee=self.request.user)
+            .select_related("board", "assignee", "reviewer")
+            .order_by("id")
+        )
 
 
 class ReviewingTaskListView(ListAPIView):
@@ -121,6 +143,8 @@ class ReviewingTaskListView(ListAPIView):
 
     def get_queryset(self):
         """Restrict results to the current reviewer across all statuses."""
-        return self.queryset.filter(reviewer=self.request.user).select_related(
-            "board", "assignee", "reviewer"
-        ).order_by("id")
+        return (
+            self.queryset.filter(reviewer=self.request.user)
+            .select_related("board", "assignee", "reviewer")
+            .order_by("id")
+        )

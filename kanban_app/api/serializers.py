@@ -14,8 +14,11 @@ class BoardSerializer(serializers.ModelSerializer):
     """Validate board input and expose the documented overview fields."""
 
     member_count = serializers.IntegerField(
-        source="members.count", read_only=True)
-    ticket_count = serializers.IntegerField(source="tasks.count", read_only=True)
+        source="members.count", read_only=True
+    )
+    ticket_count = serializers.IntegerField(
+        source="tasks.count", read_only=True
+    )
     tasks_to_do_count = serializers.SerializerMethodField()
     tasks_high_prio_count = serializers.SerializerMethodField()
 
@@ -30,8 +33,14 @@ class BoardSerializer(serializers.ModelSerializer):
     class Meta:
         model = Board
         fields = [
-            "id", "title", "members", "member_count", "ticket_count",
-            "tasks_to_do_count", "tasks_high_prio_count", "owner_id",
+            "id",
+            "title",
+            "members",
+            "member_count",
+            "ticket_count",
+            "tasks_to_do_count",
+            "tasks_high_prio_count",
+            "owner_id",
         ]
         read_only_fields = ["id", "owner_id"]
         extra_kwargs = {"members": {"write_only": True}}
@@ -69,7 +78,8 @@ class BoardUpdateSerializer(serializers.ModelSerializer):
 
     owner_data = BoardMemberSerializer(source="owner", read_only=True)
     members_data = BoardMemberSerializer(
-        source="members", many=True, read_only=True)
+        source="members", many=True, read_only=True
+    )
 
     class Meta:
         model = Board
