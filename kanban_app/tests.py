@@ -329,6 +329,30 @@ class BoardDeleteTests(APITestCase):
                 self.assertEqual(self.client.delete(self.url).status_code, 403)
                 self.assertTrue(Board.objects.filter(pk=self.board.pk).exists())
 
+    def test_deletion_cascades_to_tasks_and_comments(self):
+        """Remove child data while preserving another board's task/comments."""
+        from tasks_app.models import Comment, Task
+
+        tasks = []
+        comments = []
+        for board in (self.board, self.other):
+            task = Task.objects.create(
+                board=board, creator=self.member, title="Task", description="Work",
+                status="to-do", priority="medium", due_date="2026-12-20")
+            tasks.append(task)
+            comments.append(Comment.objects.create(
+                task=task, author=self.member, content="Comment"))
+        self.authenticate(self.member)
+        self.assertEqual(self.client.delete(self.url).status_code, 403)
+        self.assertEqual(Task.objects.count(), 2)
+        self.assertEqual(Comment.objects.count(), 2)
+        self.authenticate(self.owner)
+        self.assertEqual(self.client.delete(self.url).status_code, 204)
+        self.assertFalse(Task.objects.filter(pk=tasks[0].pk).exists())
+        self.assertFalse(Comment.objects.filter(pk=comments[0].pk).exists())
+        self.assertTrue(Task.objects.filter(pk=tasks[1].pk).exists())
+        self.assertTrue(Comment.objects.filter(pk=comments[1].pk).exists())
+
     def test_requires_valid_token(self):
         """Anonymous or invalid-token attempts cannot delete a board."""
         for header in ("", "Token invalid"):
