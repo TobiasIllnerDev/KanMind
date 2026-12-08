@@ -83,9 +83,67 @@ class TaskCommentListTests(APITestCase):
         """Do not confuse an unknown task with a task without comments."""
         self.assertEqual(self.client.get("/api/tasks/999999/comments/").status_code, 404)
 
-    def test_post_not_allowed(self):
-        """Keep comment creation disabled until its endpoint is implemented."""
-        self.assertEqual(self.client.post(self.url, {"content": "Test"}).status_code, 405)
+    def test_create_comment_and_list_it(self):
+        """Return the documented response and persist the authenticated author."""
+        response = self.client.post(self.url, {"content": "New comment"}, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(set(response.data), {"id", "created_at", "author", "content"})
+        self.assertEqual(response.data["author"], self.member.fullname)
+        self.assertEqual(response.data["content"], "New comment")
+        comment = Comment.objects.get(pk=response.data["id"])
+        self.assertEqual(comment.author_id, self.member.pk)
+        self.assertEqual(comment.task_id, self.task.pk)
+        self.assertEqual(self.client.get(self.url).data, [response.data])
+        board = self.client.get(f"/api/boards/{self.board.pk}/")
+        self.assertEqual(board.data["tasks"][0]["comments_count"], 1)
+
+    def test_create_rejects_empty_content(self):
+        """Require content and reject null, empty and whitespace-only input."""
+        for data in ({}, {"content": ""}, {"content": "  \n\t"}, {"content": None}):
+            response = self.client.post(self.url, data, format="json")
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("content", response.data)
+        self.assertFalse(Comment.objects.exists())
+
+    def test_create_cannot_forge_metadata(self):
+        """Ignore client author, task, ID and creation time."""
+        response = self.client.post(self.url, {
+            "content": "Real author", "author": "Forged", "author_id": self.owner.pk,
+            "task": 999999, "task_id": 999999, "id": 999999,
+            "created_at": "2000-01-01T00:00:00Z",
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        comment = Comment.objects.get(pk=response.data["id"])
+        self.assertEqual(comment.author_id, self.member.pk)
+        self.assertEqual(comment.task_id, self.task.pk)
+        self.assertNotEqual(comment.pk, 999999)
+        self.assertNotEqual(comment.created_at.year, 2000)
+        self.assertEqual(response.data["author"], self.member.fullname)
+
+    def test_create_requires_membership(self):
+        """Reject nonmembers, including the owner, before content validation."""
+        for user in (self.owner, self.outsider):
+            self.authenticate(user)
+            for data in ({}, {"content": "Forbidden"}):
+                self.assertEqual(self.client.post(self.url, data, format="json").status_code, 403)
+        self.board.members.remove(self.member)
+        self.authenticate(self.member)
+        self.assertEqual(self.client.post(self.url, {"content": "Forbidden"}).status_code, 403)
+        self.assertFalse(Comment.objects.exists())
+
+    def test_create_requires_authentication(self):
+        """Reject missing and invalid tokens without creating comments."""
+        for header in ("", "Token invalid"):
+            self.client.credentials(HTTP_AUTHORIZATION=header)
+            self.assertEqual(self.client.post(self.url, {"content": "Test"}).status_code, 401)
+        self.assertFalse(Comment.objects.exists())
+
+    def test_create_unknown_task(self):
+        """Return 404 for nonexistent task IDs before validating content."""
+        for data in ({}, {"content": "Test"}):
+            response = self.client.post("/api/tasks/999999/comments/", data, format="json")
+            self.assertEqual(response.status_code, 404)
+        self.assertFalse(Comment.objects.exists())
 
     def test_counts_and_task_deletion(self):
         """Expose real comment counts and cascade comments with their task."""

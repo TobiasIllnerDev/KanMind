@@ -16,7 +16,7 @@ class CommentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Comment
         fields = ["id", "created_at", "author", "content"]
-        read_only_fields = fields
+        read_only_fields = ["id", "created_at", "author"]
 
 
 class BoardReferenceField(serializers.IntegerField):

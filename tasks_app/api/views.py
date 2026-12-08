@@ -1,7 +1,7 @@
 from rest_framework.authentication import TokenAuthentication
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
-from rest_framework.generics import CreateAPIView, ListAPIView, UpdateAPIView, DestroyAPIView
+from rest_framework.generics import CreateAPIView, ListAPIView, ListCreateAPIView, UpdateAPIView, DestroyAPIView
 from rest_framework.permissions import IsAuthenticated
 
 from tasks_app.models import Task
@@ -9,21 +9,35 @@ from .permissions import IsTaskBoardMember, IsTaskCreatorOrBoardOwner
 from .serializers import CommentSerializer, TaskCreateSerializer, TaskUpdateSerializer
 
 
-class TaskCommentListView(ListAPIView):
-    """List task comments chronologically for board members."""
+class TaskCommentListView(ListCreateAPIView):
+    """List and create task comments for board members."""
 
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated, IsTaskBoardMember]
     serializer_class = CommentSerializer
     pagination_class = None
-    http_method_names = ["get", "head", "options"]
+    http_method_names = ["get", "post", "head", "options"]
 
-    def get_queryset(self):
-        """Check the parent task before exposing even an empty list."""
+    def get_task(self):
+        """Resolve the parent and enforce membership for both operations."""
         task = get_object_or_404(
             Task.objects.select_related("board"), pk=self.kwargs["task_id"])
         self.check_object_permissions(self.request, task)
+        return task
+
+    def get_queryset(self):
+        """Check the parent task before exposing even an empty list."""
+        task = self.get_task()
         return task.comments.select_related("author").order_by("created_at", "id")
+
+    def create(self, request, *args, **kwargs):
+        """Check task access before validating the request body."""
+        self.task = self.get_task()
+        return super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        """Bind the comment to the URL task and authenticated author."""
+        serializer.save(task=self.task, author=self.request.user)
 
 
 class TaskUpdateView(UpdateAPIView, DestroyAPIView):
