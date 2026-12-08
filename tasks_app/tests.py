@@ -6,6 +6,94 @@ from kanban_app.models import Board
 from .models import Comment, Task
 
 
+class TaskCommentDeleteTests(APITestCase):
+    """Verify author-only deletion and nested task scoping."""
+
+    def setUp(self):
+        """Prepare author, owner, member and outsider roles."""
+        users = get_user_model().objects
+        self.author = users.create_user(email="comment-delete@example.com")
+        self.owner = users.create_user(email="comment-delete-owner@example.com")
+        self.member = users.create_user(email="comment-delete-member@example.com")
+        self.outsider = users.create_user(email="comment-delete-outsider@example.com")
+        self.board = Board.objects.create(title="Board", owner=self.owner)
+        self.board.members.add(self.author, self.member)
+        self.task = Task.objects.create(
+            board=self.board, creator=self.member, title="Task", description="Work",
+            status="to-do", priority="low", due_date="2026-12-20")
+        self.comment = Comment.objects.create(task=self.task, author=self.author, content="Delete")
+        self.other = Comment.objects.create(task=self.task, author=self.author, content="Keep")
+        self.url = f"/api/tasks/{self.task.pk}/comments/{self.comment.pk}/"
+        self.authenticate(self.author)
+
+    def authenticate(self, user):
+        """Use a token belonging to the selected user."""
+        token, _ = Token.objects.get_or_create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+
+    def test_author_can_delete(self):
+        """Delete only the selected comment and update the comment count."""
+        response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b"")
+        self.assertFalse(Comment.objects.filter(pk=self.comment.pk).exists())
+        self.assertTrue(Comment.objects.filter(pk=self.other.pk).exists())
+        self.assertTrue(Task.objects.filter(pk=self.task.pk).exists())
+        listed = self.client.get(f"/api/tasks/{self.task.pk}/comments/")
+        self.assertEqual([item["id"] for item in listed.data], [self.other.pk])
+        board = self.client.get(f"/api/boards/{self.board.pk}/")
+        self.assertEqual(board.data["tasks"][0]["comments_count"], 1)
+        self.assertEqual(self.client.delete(self.url).status_code, 404)
+
+    def test_author_can_delete_after_leaving_board(self):
+        """Author-only deletion does not impose an extra membership rule."""
+        self.board.members.remove(self.author)
+        self.assertEqual(self.client.delete(self.url).status_code, 204)
+
+    def test_other_roles_forbidden(self):
+        """Neither ownership, task creation nor membership overrides authorship."""
+        for user in (self.owner, self.member, self.outsider):
+            self.authenticate(user)
+            self.assertEqual(self.client.delete(self.url).status_code, 403)
+        self.assertTrue(Comment.objects.filter(pk=self.comment.pk).exists())
+
+    def test_authentication(self):
+        """Reject absent and invalid tokens without deletion."""
+        for header in ("", "Token invalid"):
+            self.client.credentials(HTTP_AUTHORIZATION=header)
+            self.assertEqual(self.client.delete(self.url).status_code, 401)
+        self.assertTrue(Comment.objects.filter(pk=self.comment.pk).exists())
+
+    def test_unknown_task_or_comment(self):
+        """Return 404 for either missing parent or missing comment."""
+        for task_id, comment_id in ((999999, self.comment.pk), (self.task.pk, 999999)):
+            self.assertEqual(self.client.delete(
+                f"/api/tasks/{task_id}/comments/{comment_id}/").status_code, 404)
+
+    def test_comment_must_belong_to_url_task(self):
+        """Do not delete an existing comment through a different task URL."""
+        other_task = Task.objects.create(
+            board=self.board, title="Other", description="Work", status="to-do",
+            priority="low", due_date="2026-12-20")
+        response = self.client.delete(
+            f"/api/tasks/{other_task.pk}/comments/{self.comment.pk}/")
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(Comment.objects.filter(pk=self.comment.pk).exists())
+
+    def test_invalid_ids(self):
+        """Return 400 for malformed IDs in either URL position."""
+        for value in ("abc", "0", "-1", "1.5", "999999999999999999999"):
+            for task_id, comment_id in ((value, self.comment.pk), (self.task.pk, value)):
+                self.assertEqual(self.client.delete(
+                    f"/api/tasks/{task_id}/comments/{comment_id}/").status_code, 400)
+        self.assertTrue(Comment.objects.filter(pk=self.comment.pk).exists())
+
+    def test_other_methods_not_allowed(self):
+        """Keep the comment detail endpoint restricted to deletion."""
+        for method in ("get", "post", "put", "patch"):
+            self.assertEqual(getattr(self.client, method)(self.url).status_code, 405)
+
+
 class TaskCommentListTests(APITestCase):
     """Verify comment representation, ordering and task access."""
 

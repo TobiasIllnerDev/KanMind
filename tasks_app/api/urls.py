@@ -2,11 +2,13 @@ from django.urls import path
 
 from .views import (
     AssignedTaskListView, ReviewingTaskListView, TaskCreateView, TaskUpdateView,
-    TaskCommentListView,
+    TaskCommentListView, TaskCommentDeleteView,
 )
 
 
 urlpatterns = [
+    path("tasks/<str:task_id>/comments/<str:comment_id>/",
+         TaskCommentDeleteView.as_view(), name="task-comment-delete"),
     path("tasks/<int:task_id>/comments/", TaskCommentListView.as_view(),
          name="task-comment-list"),
     path("tasks/<int:task_id>/", TaskUpdateView.as_view(), name="task-update"),

@@ -1,6 +1,16 @@
 from rest_framework.permissions import BasePermission
 
 
+class IsCommentAuthor(BasePermission):
+    """Only the author may delete a comment."""
+
+    message = "Only the comment author can delete this comment."
+
+    def has_object_permission(self, request, view, obj):
+        """Board ownership and membership do not grant deletion rights."""
+        return obj.author_id == request.user.pk
+
+
 class IsTaskBoardMember(BasePermission):
     """Require membership in the board that owns the task."""
 

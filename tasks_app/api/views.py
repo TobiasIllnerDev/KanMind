@@ -4,9 +4,26 @@ from rest_framework import serializers
 from rest_framework.generics import CreateAPIView, ListAPIView, ListCreateAPIView, UpdateAPIView, DestroyAPIView
 from rest_framework.permissions import IsAuthenticated
 
-from tasks_app.models import Task
-from .permissions import IsTaskBoardMember, IsTaskCreatorOrBoardOwner
+from tasks_app.models import Comment, Task
+from .permissions import IsCommentAuthor, IsTaskBoardMember, IsTaskCreatorOrBoardOwner
 from .serializers import CommentSerializer, TaskCreateSerializer, TaskUpdateSerializer
+
+
+class TaskCommentDeleteView(DestroyAPIView):
+    """Delete a comment only as its author and under its actual task."""
+
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated, IsCommentAuthor]
+    serializer_class = CommentSerializer
+    http_method_names = ["delete", "options"]
+    lookup_url_kwarg = "comment_id"
+
+    def get_queryset(self):
+        """Validate IDs and scope the comment lookup to the URL task."""
+        field = serializers.IntegerField(min_value=1, max_value=9223372036854775807)
+        for key in ("task_id", "comment_id"):
+            self.kwargs[key] = field.run_validation(self.kwargs[key])
+        return Comment.objects.filter(task_id=self.kwargs["task_id"])
 
 
 class TaskCommentListView(ListCreateAPIView):
