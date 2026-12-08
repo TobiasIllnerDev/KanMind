@@ -9,6 +9,9 @@ class Task(models.Model):
     PRIORITY_CHOICES = [(v, v) for v in ("low", "medium", "high")]
     board = models.ForeignKey(
         "kanban_app.Board", on_delete=models.CASCADE, related_name="tasks")
+    creator = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        related_name="created_tasks", null=True, blank=True)
     title = models.CharField(max_length=255)
     description = models.TextField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES)

@@ -1,21 +1,35 @@
 from rest_framework.authentication import TokenAuthentication
-from rest_framework.generics import CreateAPIView, ListAPIView, UpdateAPIView
+from rest_framework import serializers
+from rest_framework.generics import CreateAPIView, ListAPIView, UpdateAPIView, DestroyAPIView
 from rest_framework.permissions import IsAuthenticated
 
 from tasks_app.models import Task
-from .permissions import IsTaskBoardMember
+from .permissions import IsTaskBoardMember, IsTaskCreatorOrBoardOwner
 from .serializers import TaskCreateSerializer, TaskUpdateSerializer
 
 
-class TaskUpdateView(UpdateAPIView):
-    """Partially update tasks for members of their board."""
+class TaskUpdateView(UpdateAPIView, DestroyAPIView):
+    """Update tasks as a member or delete them as creator/board owner."""
 
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated, IsTaskBoardMember]
     serializer_class = TaskUpdateSerializer
     queryset = Task.objects.select_related("board", "assignee", "reviewer")
     lookup_url_kwarg = "task_id"
-    http_method_names = ["patch", "options"]
+    http_method_names = ["patch", "delete", "options"]
+
+    def get_object(self):
+        """Return 400 for malformed IDs and 404 for unknown valid IDs."""
+        self.kwargs["task_id"] = serializers.IntegerField(
+            min_value=1, max_value=9223372036854775807
+        ).run_validation(self.kwargs["task_id"])
+        return super().get_object()
+
+    def get_permissions(self):
+        """Apply the documented permission for each operation."""
+        if self.request.method == "DELETE":
+            return [IsAuthenticated(), IsTaskCreatorOrBoardOwner()]
+        return super().get_permissions()
 
 
 class TaskCreateView(CreateAPIView):
@@ -25,6 +39,10 @@ class TaskCreateView(CreateAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = TaskCreateSerializer
     queryset = Task.objects.all()
+
+    def perform_create(self, serializer):
+        """Record the authenticated creator without trusting client input."""
+        serializer.save(creator=self.request.user)
 
 
 class AssignedTaskListView(ListAPIView):

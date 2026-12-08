@@ -6,6 +6,108 @@ from kanban_app.models import Board
 from .models import Task
 
 
+class TaskDeleteTests(APITestCase):
+    """Verify deletion is limited to creators and board owners."""
+
+    def setUp(self):
+        """Prepare an owner, creator, assigned member and outsider."""
+        users = get_user_model().objects
+        self.owner = users.create_user(email="delete-owner@example.com")
+        self.creator = users.create_user(email="delete-creator@example.com")
+        self.member = users.create_user(email="delete-member@example.com")
+        self.outsider = users.create_user(email="delete-outsider@example.com")
+        self.board = Board.objects.create(title="Delete board", owner=self.owner)
+        self.board.members.add(self.creator, self.member)
+        self.task = Task.objects.create(
+            board=self.board, creator=self.creator, title="Delete task",
+            description="Work", status="to-do", priority="low",
+            assignee=self.member, reviewer=self.member, due_date="2026-12-20")
+        self.url = f"/api/tasks/{self.task.pk}/"
+
+    def authenticate(self, user):
+        """Use a valid token for the selected user."""
+        token, _ = Token.objects.get_or_create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+
+    def assert_deleted(self):
+        """Return an empty 204 response and remove only the selected task."""
+        response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b"")
+        self.assertFalse(Task.objects.filter(pk=self.task.pk).exists())
+        self.assertTrue(Board.objects.filter(pk=self.board.pk).exists())
+
+    def test_creator_can_delete_after_leaving_board(self):
+        """Creator rights do not require current membership."""
+        self.board.members.remove(self.creator)
+        self.authenticate(self.creator)
+        self.assert_deleted()
+
+    def test_nonmember_board_owner_can_delete(self):
+        """Board ownership grants deletion independently of membership."""
+        self.authenticate(self.owner)
+        self.assert_deleted()
+
+    def test_member_and_outsider_cannot_delete(self):
+        """Assignments and membership alone do not grant deletion."""
+        for user in (self.member, self.outsider):
+            self.authenticate(user)
+            self.assertEqual(self.client.delete(self.url).status_code, 403)
+            self.assertTrue(Task.objects.filter(pk=self.task.pk).exists())
+
+    def test_authentication(self):
+        """Reject absent and invalid tokens without removing the task."""
+        for header in ("", "Token invalid"):
+            self.client.credentials(HTTP_AUTHORIZATION=header)
+            self.assertEqual(self.client.delete(self.url).status_code, 401)
+        self.assertTrue(Task.objects.filter(pk=self.task.pk).exists())
+
+    def test_unknown_and_deleted_tasks_return_404(self):
+        """Unknown IDs and repeated deletion return not found."""
+        self.authenticate(self.creator)
+        self.assertEqual(self.client.delete("/api/tasks/999999/").status_code, 404)
+        self.assert_deleted()
+        self.assertEqual(self.client.delete(self.url).status_code, 404)
+
+    def test_legacy_task_can_only_be_deleted_by_owner(self):
+        """Do not invent a creator for tasks created before tracking existed."""
+        self.task.creator = None
+        self.task.save()
+        self.authenticate(self.creator)
+        self.assertEqual(self.client.delete(self.url).status_code, 403)
+        self.authenticate(self.owner)
+        self.assert_deleted()
+
+    def test_malformed_task_id(self):
+        """Return the documented 400 for malformed task IDs."""
+        self.authenticate(self.creator)
+        for task_id in ("invalid", "-1", "0", "1.5", "999999999999999999999"):
+            self.assertEqual(self.client.delete(
+                f"/api/tasks/{task_id}/").status_code, 400)
+        self.assertTrue(Task.objects.filter(pk=self.task.pk).exists())
+
+    def test_creation_records_authenticated_creator(self):
+        """Ignore a forged creator field and preserve attribution on PATCH."""
+        self.authenticate(self.creator)
+        response = self.client.post("/api/tasks/", {
+            "board": self.board.pk, "title": "New", "description": "Work",
+            "status": "to-do", "priority": "low", "due_date": "2026-12-20",
+            "creator": self.outsider.pk, "creator_id": self.outsider.pk,
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        task = Task.objects.get(pk=response.data["id"])
+        self.assertEqual(task.creator_id, self.creator.pk)
+        self.authenticate(self.member)
+        response = self.client.patch(f"/api/tasks/{task.pk}/", {
+            "title": "Updated", "creator": self.member.pk,
+            "creator_id": self.member.pk,
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        task.refresh_from_db()
+        self.assertEqual(task.creator_id, self.creator.pk)
+        self.assertEqual(self.client.delete(f"/api/tasks/{task.pk}/").status_code, 403)
+
+
 class TaskUpdateTests(APITestCase):
     """Verify partial updates, response fields and board membership."""
 
@@ -133,7 +235,7 @@ class TaskUpdateTests(APITestCase):
 
     def test_other_methods_not_allowed(self):
         """Expose only partial updates at this endpoint."""
-        for method in ("get", "post", "put", "delete"):
+        for method in ("get", "post", "put"):
             self.assertEqual(getattr(self.client, method)(self.url).status_code, 405)
 
 
