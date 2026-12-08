@@ -5,7 +5,18 @@ from rest_framework.exceptions import PermissionDenied
 
 from kanban_app.api.serializers import BoardMemberSerializer
 from kanban_app.models import Board
-from tasks_app.models import Task
+from tasks_app.models import Comment, Task
+
+
+class CommentSerializer(serializers.ModelSerializer):
+    """Expose the documented comment fields and author fullname."""
+
+    author = serializers.CharField(source="author.fullname", read_only=True)
+
+    class Meta:
+        model = Comment
+        fields = ["id", "created_at", "author", "content"]
+        read_only_fields = fields
 
 
 class BoardReferenceField(serializers.IntegerField):
@@ -32,7 +43,7 @@ class TaskCreateSerializer(serializers.ModelSerializer):
         write_only=True, required=False, allow_null=True)
     assignee = BoardMemberSerializer(read_only=True)
     reviewer = BoardMemberSerializer(read_only=True)
-    comments_count = serializers.IntegerField(read_only=True, default=0)
+    comments_count = serializers.IntegerField(source="comments.count", read_only=True)
 
     class Meta:
         model = Task

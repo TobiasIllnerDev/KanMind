@@ -3,7 +3,102 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
 from kanban_app.models import Board
-from .models import Task
+from .models import Comment, Task
+
+
+class TaskCommentListTests(APITestCase):
+    """Verify comment representation, ordering and task access."""
+
+    def setUp(self):
+        """Prepare a member and a board owner without membership."""
+        users = get_user_model().objects
+        self.member = users.create_user(email="comments@example.com", fullname="Test Member")
+        self.owner = users.create_user(email="comments-owner@example.com", fullname="Board Owner")
+        self.outsider = users.create_user(email="comments-outsider@example.com")
+        self.board = Board.objects.create(title="Comments", owner=self.owner)
+        self.board.members.add(self.member)
+        self.task = Task.objects.create(
+            board=self.board, title="Task", description="Work", status="to-do",
+            priority="low", due_date="2026-12-20")
+        self.url = f"/api/tasks/{self.task.pk}/comments/"
+        self.authenticate(self.member)
+
+    def authenticate(self, user):
+        """Authenticate the selected user."""
+        token, _ = Token.objects.get_or_create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+
+    def test_representation_filtering_and_chronological_order(self):
+        """Order by creation time rather than ID and exclude other tasks."""
+        from datetime import timedelta
+        from django.utils import timezone
+
+        later = Comment.objects.create(task=self.task, author=self.member, content="Later")
+        earlier = Comment.objects.create(task=self.task, author=self.owner, content="Earlier")
+        Comment.objects.filter(pk=earlier.pk).update(created_at=timezone.now() - timedelta(days=1))
+        other_task = Task.objects.create(
+            board=self.board, title="Other", description="Work", status="to-do",
+            priority="low", due_date="2026-12-20")
+        Comment.objects.create(task=other_task, author=self.member, content="Hidden")
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [earlier.pk, later.pk])
+        self.assertEqual(set(response.data[0]), {"id", "created_at", "author", "content"})
+        self.assertEqual(response.data[0]["author"], "Board Owner")
+        self.assertEqual(response.data[0]["content"], "Earlier")
+        from django.utils.dateparse import parse_datetime
+        earlier.refresh_from_db()
+        self.assertEqual(parse_datetime(response.data[0]["created_at"]), earlier.created_at)
+
+    def test_equal_timestamps_have_stable_order(self):
+        """Use comment IDs to break timestamp ties."""
+        first = Comment.objects.create(task=self.task, author=self.member, content="First")
+        second = Comment.objects.create(task=self.task, author=self.member, content="Second")
+        Comment.objects.filter(pk=second.pk).update(created_at=first.created_at)
+        self.assertEqual([item["id"] for item in self.client.get(self.url).data],
+                         [first.pk, second.pk])
+
+    def test_empty_list(self):
+        """Return an unpaginated empty array for a task without comments."""
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
+    def test_nonmembers_forbidden_even_without_comments(self):
+        """Ownership alone does not grant comment access."""
+        for user in (self.owner, self.outsider):
+            self.authenticate(user)
+            self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.board.members.remove(self.member)
+        self.authenticate(self.member)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_authentication(self):
+        """Reject absent and invalid tokens."""
+        for header in ("", "Token invalid"):
+            self.client.credentials(HTTP_AUTHORIZATION=header)
+            self.assertEqual(self.client.get(self.url).status_code, 401)
+
+    def test_unknown_task(self):
+        """Do not confuse an unknown task with a task without comments."""
+        self.assertEqual(self.client.get("/api/tasks/999999/comments/").status_code, 404)
+
+    def test_post_not_allowed(self):
+        """Keep comment creation disabled until its endpoint is implemented."""
+        self.assertEqual(self.client.post(self.url, {"content": "Test"}).status_code, 405)
+
+    def test_counts_and_task_deletion(self):
+        """Expose real comment counts and cascade comments with their task."""
+        Comment.objects.create(task=self.task, author=self.member, content="Test")
+        self.task.assignee = self.member
+        self.task.save()
+        assigned = self.client.get("/api/tasks/assigned-to-me/")
+        self.assertEqual(assigned.data[0]["comments_count"], 1)
+        board = self.client.get(f"/api/boards/{self.board.pk}/")
+        self.assertEqual(board.data["tasks"][0]["comments_count"], 1)
+        self.authenticate(self.owner)
+        self.assertEqual(self.client.delete(f"/api/tasks/{self.task.pk}/").status_code, 204)
+        self.assertFalse(Comment.objects.exists())
 
 
 class TaskDeleteTests(APITestCase):
