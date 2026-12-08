@@ -1,9 +1,21 @@
 from rest_framework.authentication import TokenAuthentication
-from rest_framework.generics import CreateAPIView, ListAPIView
+from rest_framework.generics import CreateAPIView, ListAPIView, UpdateAPIView
 from rest_framework.permissions import IsAuthenticated
 
 from tasks_app.models import Task
-from .serializers import TaskCreateSerializer
+from .permissions import IsTaskBoardMember
+from .serializers import TaskCreateSerializer, TaskUpdateSerializer
+
+
+class TaskUpdateView(UpdateAPIView):
+    """Partially update tasks for members of their board."""
+
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated, IsTaskBoardMember]
+    serializer_class = TaskUpdateSerializer
+    queryset = Task.objects.select_related("board", "assignee", "reviewer")
+    lookup_url_kwarg = "task_id"
+    http_method_names = ["patch", "options"]
 
 
 class TaskCreateView(CreateAPIView):

@@ -6,6 +6,137 @@ from kanban_app.models import Board
 from .models import Task
 
 
+class TaskUpdateTests(APITestCase):
+    """Verify partial updates, response fields and board membership."""
+
+    def setUp(self):
+        """Prepare members, a nonmember owner and an existing task."""
+        users = get_user_model().objects
+        self.user = users.create_user(email="update@example.com")
+        self.other = users.create_user(email="update-other@example.com")
+        self.owner = users.create_user(email="update-owner@example.com")
+        self.board = Board.objects.create(title="Board", owner=self.owner)
+        self.board.members.add(self.user, self.other)
+        self.task = Task.objects.create(
+            board=self.board, title="Original", description="Work",
+            status="to-do", priority="low", assignee=self.user,
+            reviewer=self.other, due_date="2026-12-20")
+        self.url = f"/api/tasks/{self.task.pk}/"
+        token = Token.objects.create(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+
+    def patch(self, **data):
+        """Send a JSON partial update."""
+        return self.client.patch(self.url, data, format="json")
+
+    def test_update_and_response(self):
+        """Persist all editable fields and return expanded assignments."""
+        response = self.patch(
+            title="Updated", description="Done", status="done", priority="high",
+            assignee_id=self.other.pk, reviewer_id=self.user.pk,
+            due_date="2026-12-28")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.data), {
+            "id", "title", "description", "status", "priority", "assignee",
+            "reviewer", "due_date"})
+        self.assertEqual(response.data["assignee"], {
+            "id": self.other.pk, "email": self.other.email,
+            "fullname": self.other.fullname})
+        self.assertEqual(response.data["reviewer"]["id"], self.user.pk)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.title, "Updated")
+        self.assertEqual(self.task.description, "Done")
+        self.assertEqual(self.task.status, "done")
+        self.assertEqual(self.task.priority, "high")
+        self.assertEqual(self.task.assignee_id, self.other.pk)
+        self.assertEqual(self.task.reviewer_id, self.user.pk)
+        self.assertEqual(str(self.task.due_date), "2026-12-28")
+
+    def test_partial_update_preserves_omitted_fields(self):
+        """Allow a single changed field without resetting other values."""
+        self.assertEqual(self.patch(status="review").status_code, 200)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.status, "review")
+        self.assertEqual(self.task.title, "Original")
+        self.assertEqual(self.task.description, "Work")
+        self.assertEqual(self.task.priority, "low")
+        self.assertEqual(self.task.assignee_id, self.user.pk)
+        self.assertEqual(self.task.reviewer_id, self.other.pk)
+        self.assertEqual(self.task.board_id, self.board.pk)
+        self.assertEqual(str(self.task.due_date), "2026-12-20")
+
+    def test_clear_assignments(self):
+        """Allow optional assignments to be explicitly removed."""
+        response = self.patch(assignee_id=None, reviewer_id=None)
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data["assignee"])
+        self.assertIsNone(response.data["reviewer"])
+        self.task.refresh_from_db()
+        self.assertIsNone(self.task.assignee_id)
+        self.assertIsNone(self.task.reviewer_id)
+
+    def test_invalid_assignments(self):
+        """Reject nonmembers and nonexistent assignment IDs."""
+        for field in ("assignee_id", "reviewer_id"):
+            for value in (self.owner.pk, 999999):
+                response = self.patch(**{field: value})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.data)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.assignee_id, self.user.pk)
+        self.assertEqual(self.task.reviewer_id, self.other.pk)
+
+    def test_invalid_fields_do_not_save_other_changes(self):
+        """Reject invalid values atomically."""
+        for field, value in (("status", "invalid"), ("priority", "urgent"),
+                             ("due_date", "bad"), ("title", "")):
+            response = self.patch(description="Changed", **{field: value})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn(field, response.data)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.description, "Work")
+
+    def test_board_change_forbidden(self):
+        """Reject a board field even when it contains the current board."""
+        other_board = Board.objects.create(title="Other", owner=self.user)
+        for board_id in (self.board.pk, other_board.pk):
+            response = self.patch(board=board_id, title="Changed")
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("board", response.data)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.board_id, self.board.pk)
+        self.assertEqual(self.task.title, "Original")
+
+    def test_nonmembers_forbidden(self):
+        """Reject both nonmember owners and users removed from the board."""
+        token = Token.objects.create(user=self.owner)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.assertEqual(self.patch(title="Changed").status_code, 403)
+        self.board.members.remove(self.user)
+        token = Token.objects.get(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.assertEqual(self.patch(title="Changed").status_code, 403)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.title, "Original")
+
+    def test_authentication(self):
+        """Require a valid token."""
+        for header in ("", "Token invalid"):
+            self.client.credentials(HTTP_AUTHORIZATION=header)
+            self.assertEqual(self.patch(status="done").status_code, 401)
+
+    def test_missing_task(self):
+        """Return 404 for an unknown task."""
+        response = self.client.patch(
+            "/api/tasks/999999/", {"status": "done"}, format="json")
+        self.assertEqual(response.status_code, 404)
+
+    def test_other_methods_not_allowed(self):
+        """Expose only partial updates at this endpoint."""
+        for method in ("get", "post", "put", "delete"):
+            self.assertEqual(getattr(self.client, method)(self.url).status_code, 405)
+
+
 class AssignedTaskListTests(APITestCase):
     """Verify personal task filtering and the documented response."""
 
