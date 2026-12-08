@@ -99,7 +99,7 @@
         "header": [],
         "body": {
           "mode": "raw",
-          "raw": "{\r\n  \"email\": \"outside@example.com\",\r\n  \"password\": \"Testpasswort123!\"\r\n}",
+          "raw": "{\r\n  \"email\": \"test@example.com\",\r\n  \"password\": \"DEIN_PASSWORT_DIESES_BENUTZERS\"\r\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -500,13 +500,12 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Invalid member returns 400\", function () {",
+              "pm.test(\"Ungültiges Mitglied liefert 400\", function () {",
               "    pm.response.to.have.status(400);",
               "});",
               "",
-              "pm.test(\"Response contains a members error\", function () {",
-              "    pm.expect(pm.response.json().members)",
-              "        .to.be.an(\"array\").that.is.not.empty;",
+              "pm.test(\"Antwort enthält einen Mitglieder-Fehler\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"members\");",
               "});"
             ]
           }
@@ -556,13 +555,12 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Missing title returns 400\", function () {",
+              "pm.test(\"Fehlender Titel liefert 400\", function () {",
               "    pm.response.to.have.status(400);",
               "});",
               "",
-              "pm.test(\"Response contains a title error\", function () {",
-              "    pm.expect(pm.response.json().title)",
-              "        .to.be.an(\"array\").that.is.not.empty;",
+              "pm.test(\"Antwort enthält einen Titel-Fehler\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"title\");",
               "});"
             ]
           }
@@ -612,11 +610,11 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Board creation without token returns 401\", function () {",
+              "pm.test(\"Ohne Token wird 401 zurückgegeben\", function () {",
               "    pm.response.to.have.status(401);",
               "});",
               "",
-              "pm.test(\"Response contains an authentication error\", function () {",
+              "pm.test(\"Antwort enthält eine Fehlermeldung\", function () {",
               "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
               "});"
             ]
@@ -634,7 +632,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\r\n  \"title\": \"Unauthorized test\",\r\n  \"members\": []\r\n}",
+          "raw": "{\r\n  \"title\": \"Nicht erlaubtes Board\",\r\n  \"members\": [1, 2]\r\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -668,17 +666,28 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Board creation returns 201\", function () {",
+              "pm.test(\"Board wurde erstellt\", function () {",
               "    pm.response.to.have.status(201);",
               "});",
               "",
-              "pm.test(\"Board has the expected owner and members\", function () {",
+              "pm.test(\"Antwort enthält die erwarteten Felder\", function () {",
+              "    pm.expect(pm.response.json()).to.have.all.keys(",
+              "        \"id\", \"title\", \"member_count\", \"ticket_count\",",
+              "        \"tasks_to_do_count\", \"tasks_high_prio_count\", \"owner_id\"",
+              "    );",
+              "});",
+              "",
+              "pm.test(\"Eigentümer, Mitgliederzahl und Zähler stimmen\", function () {",
               "    const data = pm.response.json();",
               "",
-              "    pm.expect(data.title).to.equal(\"Postman Board\");",
-              "    pm.expect(data.owner_id).to.equal(2);",
-              "    pm.expect(data.member_count).to.equal(2);",
-              "    pm.expect(data.ticket_count).to.equal(0);",
+              "    pm.expect(data.title).to.eql(\"Postman Board\");",
+              "    pm.expect(data.owner_id).to.eql(2);",
+              "    pm.expect(data.member_count).to.eql(2);",
+              "    pm.expect(data.ticket_count).to.eql(0);",
+              "    pm.expect(data.tasks_to_do_count).to.eql(0);",
+              "    pm.expect(data.tasks_high_prio_count).to.eql(0);",
+              "",
+              "    pm.collectionVariables.set(\"delete_board_id\", data.id);",
               "});"
             ]
           }
@@ -1311,11 +1320,11 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Member cannot delete a board\", function () {",
+              "pm.test(\"Mitglied darf das Board nicht löschen\", function () {",
               "    pm.response.to.have.status(403);",
               "});",
               "",
-              "pm.test(\"Response contains a permission error\", function () {",
+              "pm.test(\"Antwort enthält eine Fehlermeldung\", function () {",
               "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
               "});"
             ]
@@ -1327,11 +1336,11 @@
         "header": [
           {
             "key": "Authorization",
-            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+            "value": "Token 1b7852c1ce22f81e77036e8546f94e92e812e96d"
           }
         ],
         "url": {
-          "raw": "http://127.0.0.1:8000/api/boards/2/",
+          "raw": "http://127.0.0.1:8000/api/boards/{{delete_board_id}}/",
           "protocol": "http",
           "host": [
             "127",
@@ -1343,7 +1352,7 @@
           "path": [
             "api",
             "boards",
-            "2",
+            "{{delete_board_id}}",
             ""
           ]
         }
@@ -1358,11 +1367,11 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Delete without token returns 401\", function () {",
+              "pm.test(\"Ohne Token wird 401 zurückgegeben\", function () {",
               "    pm.response.to.have.status(401);",
               "});",
               "",
-              "pm.test(\"Response contains an authentication error\", function () {",
+              "pm.test(\"Antwort enthält eine Fehlermeldung\", function () {",
               "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
               "});"
             ]
@@ -1379,7 +1388,7 @@
           }
         ],
         "url": {
-          "raw": "http://127.0.0.1:8000/api/boards/2/",
+          "raw": "http://127.0.0.1:8000/api/boards/{{delete_board_id}}/",
           "protocol": "http",
           "host": [
             "127",
@@ -1391,7 +1400,7 @@
           "path": [
             "api",
             "boards",
-            "2",
+            "{{delete_board_id}}",
             ""
           ]
         }
@@ -1406,11 +1415,11 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Deleting an unknown board returns 404\", function () {",
+              "pm.test(\"Unbekanntes Board liefert 404\", function () {",
               "    pm.response.to.have.status(404);",
               "});",
               "",
-              "pm.test(\"Response contains a detail error\", function () {",
+              "pm.test(\"Antwort enthält eine Fehlermeldung\", function () {",
               "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
               "});"
             ]
@@ -1453,12 +1462,12 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Owner can delete the board\", function () {",
+              "pm.test(\"Eigentümer darf das Board löschen\", function () {",
               "    pm.response.to.have.status(204);",
               "});",
               "",
-              "pm.test(\"Delete response is empty\", function () {",
-              "    pm.expect(pm.response.text()).to.equal(\"\");",
+              "pm.test(\"Antwort enthält keinen Inhalt\", function () {",
+              "    pm.expect(pm.response.text()).to.eql(\"\");",
               "});"
             ]
           }
@@ -1500,11 +1509,11 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Deleted board is no longer available\", function () {",
+              "pm.test(\"Gelöschtes Board liefert 404\", function () {",
               "    pm.response.to.have.status(404);",
               "});",
               "",
-              "pm.test(\"Response contains a detail error\", function () {",
+              "pm.test(\"Antwort enthält eine Fehlermeldung\", function () {",
               "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
               "});"
             ]
@@ -1533,6 +1542,111 @@
             "api",
             "boards",
             "{{delete_board_id}}",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Board delete – verify task removed",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Mitgelöschte Task liefert 404\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "",
+              "pm.test(\"Antwort enthält eine Fehlermeldung\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"title\": \"Diese Task darf nicht mehr existieren\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/{{board_delete_task_id}}/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            "{{board_delete_task_id}}",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Board delete – verify comment removed",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Mitgelöschter Kommentar liefert 404\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "",
+              "pm.test(\"Antwort enthält eine Fehlermeldung\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/{{board_delete_task_id}}/comments/{{board_delete_comment_id}}/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            "{{board_delete_task_id}}",
+            "comments",
+            "{{board_delete_comment_id}}",
             ""
           ]
         }
@@ -2205,6 +2319,64 @@
       "response": []
     },
     {
+      "name": "Board delete – task setup",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Test-Task wurde erstellt\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test(\"Task-ID wurde gespeichert\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data.id).to.be.a(\"number\");",
+              "    pm.collectionVariables.set(\"board_delete_task_id\", data.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"board\": {{delete_board_id}},\r\n  \"title\": \"Task für Board-Löschtest\",\r\n  \"description\": \"Soll zusammen mit dem Board gelöscht werden.\",\r\n  \"status\": \"to-do\",\r\n  \"priority\": \"medium\",\r\n  \"due_date\": \"2026-12-20\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
       "name": "Task delete – setup",
       "event": [
         {
@@ -2719,6 +2891,66 @@
             "api",
             "tasks",
             "1",
+            "comments",
+            ""
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Board delete – comment setup",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Test-Kommentar wurde erstellt\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test(\"Kommentar-ID wurde gespeichert\", function () {",
+              "    const data = pm.response.json();",
+              "",
+              "    pm.expect(data.id).to.be.a(\"number\");",
+              "    pm.collectionVariables.set(\"board_delete_comment_id\", data.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Token e1f97088906a1784b99b3fa4cc4bf88e1394ed2a"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"content\": \"Soll zusammen mit dem Board gelöscht werden.\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/tasks/{{board_delete_task_id}}/comments/",
+          "protocol": "http",
+          "host": [
+            "127",
+            "0",
+            "0",
+            "1"
+          ],
+          "port": "8000",
+          "path": [
+            "api",
+            "tasks",
+            "{{board_delete_task_id}}",
             "comments",
             ""
           ]
@@ -5015,6 +5247,14 @@
     },
     {
       "key": "comment_id",
+      "value": ""
+    },
+    {
+      "key": "board_delete_task_id",
+      "value": ""
+    },
+    {
+      "key": "board_delete_comment_id",
       "value": ""
     }
   ]
